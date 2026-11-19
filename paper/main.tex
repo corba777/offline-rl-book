@@ -109,18 +109,15 @@ Dynamics & HALT & Return & IQM & Level IAE & Fails & Paired vs CQL \\
 A percentile threshold labels a fixed share of in-distribution transitions UNKNOWN: at the 80th percentile, about 22\% of rollout steps halt. Each halt costs $\kappa\approx\kappaworst$ against ordinary rewards near $-1$, so a fifth of the synthetic data carries a penalty three orders of magnitude larger than anything else, and the critic's targets are set by where the threshold happens to fall. Table~\ref{tab:halt} varies the rule with the learned model held fixed. Raising the threshold to the 99th percentile cuts the halt rate to about 5\% and removes the failing seeds, but the agent remains worse than BC. Keeping the 99th percentile and taking $\kappa$ from the data instead -- the magnitude of the most negative discounted return-to-go in the logs, about \kappadata{} -- improves the return by \input{tables/kappa_effect.tex}, to between BC and CQL. No termination setting beats none. On the logged state, where the physics prior is wrong on the filler loop, the picture is the same: the failures come from HALT, and without it the agent still beats CQL. That the physics error did not hurt the final policy is, after Section~\ref{sec:edge}, unsurprising: without HALT the policy barely uses the model.
 
 \begin{table}[h]
-\centering\scriptsize
-\setlength{\tabcolsep}{3pt}
+\centering\small
 \resizebox{\linewidth}{!}{%
-\begin{tabular}{lcccccccccc}
+\begin{tabular}{lccccc}
 \toprule
-& \multicolumn{5}{c}{Markov state} & \multicolumn{5}{c}{Five logged variables} \\
-\cmidrule(lr){2-6}\cmidrule(lr){7-11}
-Termination & Return & IQM & Halted & Fails & vs CQL & Return & IQM & Halted & Fails & vs CQL \\
+Termination & Return & IQM & Halted & Fails & Paired vs CQL \\
 \midrule
 \csname @@input\endcsname tables/halt.tex \bottomrule
 \end{tabular}}
-\caption{Termination rule with the learned hybrid model fixed, seeds 0--9. ``Halted'' is the mean share of rollout steps that reach HALT. The data-derived $\kappa$ was run on the Markov state only. Intervals as in Table~\ref{tab:factorial}.}
+\caption{Termination rule with the learned hybrid model fixed, seeds 0--9, on the Markov state (top) and the five logged variables (bottom). ``Halted'' is the mean share of rollout steps that reach HALT. The data-derived $\kappa$ was run on the Markov state only. Intervals as in Table~\ref{tab:factorial}.}
 \label{tab:halt}
 \end{table}
 

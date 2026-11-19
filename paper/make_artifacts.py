@@ -105,21 +105,25 @@ def factorial_table():
 def halt_table():
     hl, hg = load("ch10_halt_lagged.json"), load("ch10_halt_logged.json")
     bl, bg = load("ch10_benchmark_lagged.json"), load("ch10_benchmark.json")
+    # Two stacked panels (Markov state, then the five logged variables) with the same
+    # six columns; a rule that was not run on a state is left out of that panel.
+    rules = [("HALT p80", r"$p_{80}$, worst-case $\kappa$"),
+             ("HALT p99", r"$p_{99}$, worst-case $\kappa$"),
+             ("HALT p99, data kappa", r"$p_{99}$, data $\kappa$"),
+             ("no HALT", "none (model-based SAC)")]
+    key = {"HALT p80": "p80", "HALT p99": "p99", "no HALT": "HALT",
+           "HALT p99, data kappa": "p99 data kappa"}
     rows = []
-    for m, label in [("HALT p80", r"$p_{80}$, worst-case $\kappa$"),
-                     ("HALT p99", r"$p_{99}$, worst-case $\kappa$"),
-                     ("HALT p99, data kappa", r"$p_{99}$, data $\kappa$"),
-                     ("no HALT", "none (model-based SAC)")]:
-        cells = [label]
-        for h, b in ((hl, bl), (hg, bg)):
-            if m in h["runs"][0]["results"]:
-                key = {"HALT p80": "p80", "HALT p99": "p99", "no HALT": "HALT",
-                       "HALT p99, data kappa": "p99 data kappa"}[m]
-                rate = np.mean([r["extra"][f"halt_rate {key}"] for r in h["runs"]])
-                cells += ret_cells(h, m) + [f"{100 * rate:.0f}\\%", str(n_fail(h, m)), vs(h, m, b, "CQL")]
-            else:
-                cells += ["--"] * 5
-        rows.append(" & ".join(cells) + r" \\")
+    for i, (panel, h, b) in enumerate((("Markov state", hl, bl), ("Five logged variables", hg, bg))):
+        if i:
+            rows.append(r"\midrule")
+        rows.append(rf"\multicolumn{{6}}{{l}}{{\emph{{{panel}}}}} \\")
+        for m, label in rules:
+            if m not in h["runs"][0]["results"]:
+                continue
+            rate = np.mean([r["extra"][f"halt_rate {key[m]}"] for r in h["runs"]])
+            cells = [label] + ret_cells(h, m) + [f"{100 * rate:.0f}\\%", str(n_fail(h, m)), vs(h, m, b, "CQL")]
+            rows.append(" & ".join(cells) + r" \\")
     write("halt.tex", "\n".join(rows) + "\n")
     kap = np.mean([r["extra"]["kappa"] for r in hl["runs"]])
     kd = np.mean([r["extra"]["kappa_data"] for r in hl["runs"]])
