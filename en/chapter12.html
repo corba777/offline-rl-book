@@ -124,13 +124,16 @@
 <p>The applied prerequisite is a <strong>replayable trace schema</strong>: without consistent logging of state snapshots, actions, observations, rewards, and behavior-policy metadata, later OPE, reward relabeling, and conservative policy improvement are impossible.</p>
 <hr />
 <h2>MDP / POMDP Formulation</h2>
-<p>Treat each LLM call (or each tool step) as one decision in an MDP:</p>
+<p>Treat each LLM call (or each tool step) as one decision. Three objects that a single word, "state", tends to blur need separate names:</p>
 <ul>
-<li><strong>State</strong> $s_t$: everything the policy conditions on at step $t$ – system prompt, user goal, conversation, tool outputs, memory, retrieved context. This is usually a <strong>POMDP</strong> view: the true environment state is hidden; the agent sees a context window.</li>
+<li><strong>Environment state</strong> $s_t$: the world the agent acts on – a database, a website, a file system, a ticket. The agent never sees it whole, so the problem is a <strong>POMDP</strong>.</li>
+<li><strong>Observation</strong> $o_t$: what the environment returns after decision $a_t$ – a tool result, an error, a page, a user reply.</li>
+<li><strong>History</strong> $h_t$: everything the policy can condition on before its $t$-th decision – system prompt and user goal in $h_0$, then each action and observation in turn, $h_{t+1} = (h_t, a_t, o_t)$. The policy is $\pi(a_t \mid h_t)$.</li>
 <li><strong>Action</strong> $a_t$: the model output – a tool call JSON, SQL query, browser action, or text plan.</li>
-<li><strong>Transition</strong> $s_{t+1}$: the context update is often deterministic given $(s_t, a_t, o_t)$, but the observation $o_t$ may come from <strong>stochastic, non-stationary, or versioned</strong> tools and environments.</li>
+<li><strong>Transition</strong>: the environment moves from $s_t$ to $s_{t+1}$ and emits $o_t$. Appending to the history is deterministic; the randomness is in tools and environments that are <strong>stochastic, non-stationary, or versioned</strong>.</li>
 <li><strong>Reward</strong> $r_t$: often <strong>0</strong> until task completion; then success/failure, verifier score, human rating, or shaped process reward (format valid, tool succeeded, cost penalty).</li>
 </ul>
+<p>An order-management API, for example, holds the true status of an order ($s_t$). The call <code>get_order(42)</code> ($a_t$) returns a JSON record ($o_t$) that shows part of that status, possibly stale; the record is appended to the context window ($h_{t+1}$), and the next tool call is chosen from it. Value functions are therefore written over histories, $Q(h_t, a_t)$ and $V(h_t)$. The full history is a Markov state of the POMDP. The context window the policy actually sees – $h_t$ truncated or summarized – need not be, which is why the credit-assignment section below distinguishes $h_t$ from its encoding $\phi(h_t)$.</p>
 <p><a href="https://microsoft.github.io/agent-lightning/latest/">Agent Lightning</a> (<a href="https://arxiv.org/abs/2508.03680">Luo et al., 2025</a>) makes this explicit: agent execution is an MDP where state is an execution snapshot and action is an LLM output; trajectories decompose into transitions <code>(state, action, reward)</code> for training. Agent Lightning is <strong>not</strong> an offline RL method in the narrow CQL/IQL sense; it is better viewed as <strong>infrastructure</strong> that turns agent execution into RL-compatible transitions, which can support online, off-policy, or potentially offline training regimes.</p>
 <p>The bridge for practitioners:</p>
 <div class="codehilite"><pre><span></span><code>Agent observability / tracing → trajectories → offline or off-policy RL dataset
@@ -244,7 +247,7 @@
 </tr>
 <tr>
 <td><strong>FQE / learned Q</strong></td>
-<td>Critic over agent states and actions (text or structured)</td>
+<td>Critic over agent histories and actions (text or structured)</td>
 </tr>
 <tr>
 <td><strong>Decision Transformer</strong></td>
@@ -274,7 +277,7 @@
 <p>A single terminal label is not automatically a statistical dead end, but what the objective is matters. Ren and Xie (<a href="https://arxiv.org/abs/2606.18531">2026</a>) study offline RL when each trajectory carries one outcome label, and propose OPAC, a pessimistic actor-critic that learns a latent per-step reward together with the value function. When the objective is the usual sum of per-step rewards and only the total is observed, OPAC's sample complexity is polynomial in the horizon. The barrier appears when the objective itself is trajectory-level: under an all-success objective, where an episode counts only if every step succeeds, the outcome is informative on an exponentially small set of trajectories, and any learner can need on the order of $2^H$ episodes to come close to the optimal policy. Process rewards help precisely there: they return to the data the information that a single all-or-nothing bit discards. A recent survey of credit assignment for LLM agents (<a href="https://arxiv.org/abs/2604.09459">Zhang, 2026</a>) adds a second caution: when the log holds only text histories and an earlier state cannot be restored, even the sign of a step's credit may be unidentifiable.</p>
 <p>The rest of this section makes these trade-offs precise.</p>
 <h3>A Decomposition of the Terminal Reward</h3>
-<p>Let $h_t$ be the history the agent conditions on before its $t$-th decision, $a_t$ the decision itself (a tool call, a plan, a final answer), and $o_t$ what the environment returns, so that $h_{t+1} = (h_t, a_t, o_t)$. An episode has $H$ decisions and one terminal reward $R$. For a policy $\pi$ define</p>
+<p>Take the history $h_t$, decision $a_t$ (a tool call, a plan, a final answer) and observation $o_t$ as in the formulation above, $h_{t+1} = (h_t, a_t, o_t)$. An episode has $H$ decisions and one terminal reward $R$. For a policy $\pi$ define</p>
 <p><div class="math-display">$$Q^\pi(h_t, a_t) = \mathbb{E}_\pi\left[R \mid h_t, a_t\right], \qquad V^\pi(h_t) = \mathbb{E}_{a \sim \pi(\cdot \mid h_t)}\left[Q^\pi(h_t, a)\right], \qquad V^\pi(h_H) = R.$$</div></p>
 <p>These are ordinary value functions with the history in place of the state. No Markov assumption is needed: the history is, by construction, everything that has happened.</p>
 <p>Writing $R - V^\pi(h_0)$ as a telescoping sum of $V^\pi(h_{t+1}) - V^\pi(h_t)$ and inserting $Q^\pi(h_t, a_t)$ into each term splits the outcome into two kinds of contributions:</p>
@@ -348,7 +351,7 @@
 <ol>
 <li><strong>Environment re-execution / action-conditioned simulation</strong> – execute candidate actions in a resettable sandbox, or simulate their outcomes under explicit model assumptions; cached responses require matching actions and environment snapshots.</li>
 <li><strong>Verifiers</strong> – unit tests, SQL result checks, retrieval precision, code execution outcomes.</li>
-<li><strong>Learned critics</strong> – FQE-style $Q(s,a)$ or goal-conditioned value models trained on logs. <em>Planning without Search</em> (<a href="https://arxiv.org/abs/2505.18098">Hong et al., 2025</a>) – uses offline goal-conditioned values as a <strong>natural-language critic</strong> at inference without fine-tuning the base LLM.</li>
+<li><strong>Learned critics</strong> – FQE-style $Q(h,a)$ or goal-conditioned value models trained on logs. <em>Planning without Search</em> (<a href="https://arxiv.org/abs/2505.18098">Hong et al., 2025</a>) – uses offline goal-conditioned values as a <strong>natural-language critic</strong> at inference without fine-tuning the base LLM.</li>
 <li><strong>Human or A/B review</strong> – expensive but necessary for high-stakes deploy.</li>
 </ol>
 <p>Offline RL for agents fails quietly when OPE measures <strong>format quality</strong> instead of <strong>task success</strong>. Align metrics with deployment risk, as in Chapter 3’s coverage warnings.</p>
@@ -682,7 +685,7 @@ Dataset: no multiplication support
 <span class="w">  </span><span class="nt">"episode_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"task_001"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"t"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Find quarterly revenue in uploaded 10-K"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"state"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"policy_context"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"user_goal"</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"conversation_history"</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"available_tools"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"search"</span><span class="p">,</span><span class="w"> </span><span class="s2">"open_pdf"</span><span class="p">,</span><span class="w"> </span><span class="s2">"calculator"</span><span class="p">],</span>
@@ -729,7 +732,7 @@ Dataset: no multiplication support
 
 <p>Design choices:</p>
 <ul>
-<li><strong><code>state</code></strong> should be reconstructible at train and eval time – version prompts (<code>prompt_version</code>), tool schemas (<code>tool_schema_version</code>), and sandboxes (<code>environment_version</code>).</li>
+<li><strong><code>policy_context</code></strong> is the history $h_t$ as the policy saw it – the context window after any truncation or summarization – not the environment state $s_t$, which the agent cannot observe. It should be reconstructible at train and eval time – version prompts (<code>prompt_version</code>), tool schemas (<code>tool_schema_version</code>), and sandboxes (<code>environment_version</code>).</li>
 <li><strong><code>action</code></strong> should be structured (JSON schema) when possible – easier for support estimation than free text.</li>
 <li><strong><code>terminated</code></strong> and <strong><code>truncated</code></strong> are separate flags: an episode that reached its goal or failed for good is terminated, and value targets stop there; one cut off by a step or time budget is truncated, and targets must keep bootstrapping. A single <code>done</code> flag mixes the two, which is the time-limit bug fixed in Chapter 10's code.</li>
 <li><strong><code>reward</code></strong> can be relabeled offline (verifier, human, LLM critic) – store <code>reward_components</code>, <code>reward_source</code>, and <code>verifier_version</code> separately from the scalar <code>reward</code>.</li>

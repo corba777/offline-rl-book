@@ -63,12 +63,16 @@ The applied prerequisite is a **replayable trace schema**: without consistent lo
 
 ## MDP / POMDP Formulation
 
-Treat each LLM call (or each tool step) as one decision in an MDP:
+Treat each LLM call (or each tool step) as one decision. Three objects that a single word, "state", tends to blur need separate names:
 
-- **State** $s_t$: everything the policy conditions on at step $t$ – system prompt, user goal, conversation, tool outputs, memory, retrieved context. This is usually a **POMDP** view: the true environment state is hidden; the agent sees a context window.
+- **Environment state** $s_t$: the world the agent acts on – a database, a website, a file system, a ticket. The agent never sees it whole, so the problem is a **POMDP**.
+- **Observation** $o_t$: what the environment returns after decision $a_t$ – a tool result, an error, a page, a user reply.
+- **History** $h_t$: everything the policy can condition on before its $t$-th decision – system prompt and user goal in $h_0$, then each action and observation in turn, $h_{t+1} = (h_t, a_t, o_t)$. The policy is $\pi(a_t \mid h_t)$.
 - **Action** $a_t$: the model output – a tool call JSON, SQL query, browser action, or text plan.
-- **Transition** $s_{t+1}$: the context update is often deterministic given $(s_t, a_t, o_t)$, but the observation $o_t$ may come from **stochastic, non-stationary, or versioned** tools and environments.
+- **Transition**: the environment moves from $s_t$ to $s_{t+1}$ and emits $o_t$. Appending to the history is deterministic; the randomness is in tools and environments that are **stochastic, non-stationary, or versioned**.
 - **Reward** $r_t$: often **0** until task completion; then success/failure, verifier score, human rating, or shaped process reward (format valid, tool succeeded, cost penalty).
+
+An order-management API, for example, holds the true status of an order ($s_t$). The call `get_order(42)` ($a_t$) returns a JSON record ($o_t$) that shows part of that status, possibly stale; the record is appended to the context window ($h_{t+1}$), and the next tool call is chosen from it. Value functions are therefore written over histories, $Q(h_t, a_t)$ and $V(h_t)$. The full history is a Markov state of the POMDP. The context window the policy actually sees – $h_t$ truncated or summarized – need not be, which is why the credit-assignment section below distinguishes $h_t$ from its encoding $\phi(h_t)$.
 
 [Agent Lightning](https://microsoft.github.io/agent-lightning/latest/) ([Luo et al., 2025](https://arxiv.org/abs/2508.03680)) makes this explicit: agent execution is an MDP where state is an execution snapshot and action is an LLM output; trajectories decompose into transitions `(state, action, reward)` for training. Agent Lightning is **not** an offline RL method in the narrow CQL/IQL sense; it is better viewed as **infrastructure** that turns agent execution into RL-compatible transitions, which can support online, off-policy, or potentially offline training regimes.
 
@@ -144,7 +148,7 @@ Do **not** read this table as “drop in CQL unchanged.” Read it as **design v
 | **Reference-policy regularization** | KL to a frozen reference in KL-regularized RLHF; DPO uses policy/reference log-probability ratios; GRPO variants differ |
 | **AWR / AWAC / IQL-style extraction** | Weight steps or trajectories by advantage, verifier score, or process reward (**ILQL** applies IQL directly to token-level language generation) |
 | **CQL / pessimism** | Penalize unsupported tool calls, plans, or API invocations |
-| **FQE / learned Q** | Critic over agent states and actions (text or structured) |
+| **FQE / learned Q** | Critic over agent histories and actions (text or structured) |
 | **Decision Transformer** | Condition generation on desired return / success label |
 | **Model-based offline RL** | Simulator, verifier, or world model for tool outcomes |
 | **OPE (Ch. 3)** | Environment re-execution / action-conditioned simulation / learned value model; distinguish direct evaluation from fixed-data OPE |
@@ -171,7 +175,7 @@ The rest of this section makes these trade-offs precise.
 
 ### A Decomposition of the Terminal Reward
 
-Let $h_t$ be the history the agent conditions on before its $t$-th decision, $a_t$ the decision itself (a tool call, a plan, a final answer), and $o_t$ what the environment returns, so that $h_{t+1} = (h_t, a_t, o_t)$. An episode has $H$ decisions and one terminal reward $R$. For a policy $\pi$ define
+Take the history $h_t$, decision $a_t$ (a tool call, a plan, a final answer) and observation $o_t$ as in the formulation above, $h_{t+1} = (h_t, a_t, o_t)$. An episode has $H$ decisions and one terminal reward $R$. For a policy $\pi$ define
 
 $$Q^\pi(h_t, a_t) = \mathbb{E}_\pi\left[R \mid h_t, a_t\right], \qquad V^\pi(h_t) = \mathbb{E}_{a \sim \pi(\cdot \mid h_t)}\left[Q^\pi(h_t, a)\right], \qquad V^\pi(h_H) = R.$$
 
@@ -233,7 +237,7 @@ Practical evaluation layers:
 
 1. **Environment re-execution / action-conditioned simulation** – execute candidate actions in a resettable sandbox, or simulate their outcomes under explicit model assumptions; cached responses require matching actions and environment snapshots.
 2. **Verifiers** – unit tests, SQL result checks, retrieval precision, code execution outcomes.
-3. **Learned critics** – FQE-style $Q(s,a)$ or goal-conditioned value models trained on logs. *Planning without Search* ([Hong et al., 2025](https://arxiv.org/abs/2505.18098)) – uses offline goal-conditioned values as a **natural-language critic** at inference without fine-tuning the base LLM.
+3. **Learned critics** – FQE-style $Q(h,a)$ or goal-conditioned value models trained on logs. *Planning without Search* ([Hong et al., 2025](https://arxiv.org/abs/2505.18098)) – uses offline goal-conditioned values as a **natural-language critic** at inference without fine-tuning the base LLM.
 4. **Human or A/B review** – expensive but necessary for high-stakes deploy.
 
 Offline RL for agents fails quietly when OPE measures **format quality** instead of **task success**. Align metrics with deployment risk, as in Chapter 3’s coverage warnings.
@@ -459,7 +463,7 @@ For applied work, a consistent JSON (or parquet) schema matters as much as algor
   "episode_id": "task_001",
   "t": 3,
   "task": "Find quarterly revenue in uploaded 10-K",
-  "state": {
+  "policy_context": {
     "user_goal": "...",
     "conversation_history": "...",
     "available_tools": ["search", "open_pdf", "calculator"],
@@ -506,7 +510,7 @@ For applied work, a consistent JSON (or parquet) schema matters as much as algor
 
 Design choices:
 
-- **`state`** should be reconstructible at train and eval time – version prompts (`prompt_version`), tool schemas (`tool_schema_version`), and sandboxes (`environment_version`).
+- **`policy_context`** is the history $h_t$ as the policy saw it – the context window after any truncation or summarization – not the environment state $s_t$, which the agent cannot observe. It should be reconstructible at train and eval time – version prompts (`prompt_version`), tool schemas (`tool_schema_version`), and sandboxes (`environment_version`).
 - **`action`** should be structured (JSON schema) when possible – easier for support estimation than free text.
 - **`terminated`** and **`truncated`** are separate flags: an episode that reached its goal or failed for good is terminated, and value targets stop there; one cut off by a step or time budget is truncated, and targets must keep bootstrapping. A single `done` flag mixes the two, which is the time-limit bug fixed in Chapter 10's code.
 - **`reward`** can be relabeled offline (verifier, human, LLM critic) – store `reward_components`, `reward_source`, and `verifier_version` separately from the scalar `reward`.

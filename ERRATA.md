@@ -314,6 +314,14 @@ Body (Safe Offline RL): "**Conservative Safety Critics** (Le Cleac'h et al., 202
 
 ---
 
+## ✅ AB. Ch. 12 – "state" meant both the hidden environment state and the agent's context *(fixed)*
+
+**Was:** the MDP/POMDP section defined the state $s_t$ as everything the policy conditions on, while calling the true environment state hidden; later sections use the history $h_t$; the logging schema's `state` field was not said to be the policy's context.
+
+**Now (EN + RU):** $s_t$ is the hidden environment state, $o_t$ the observation after $a_t$, $h_{t+1} = (h_t, a_t, o_t)$ the history; $\pi(a_t \mid h_t)$, $Q(h_t, a_t)$, $V(h_t)$; a truncated or summarized context need not be Markov (pointer to $\phi(h_t)$). Example: hidden order status → JSON record → context window → next tool call. Schema field renamed `state` → `policy_context`.
+
+---
+
 ## ✅ Batch fix (review pass, 2026-06)
 
 | Item | Fix applied |
