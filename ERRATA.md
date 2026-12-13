@@ -306,6 +306,14 @@ Body (Safe Offline RL): "**Conservative Safety Critics** (Le Cleac'h et al., 202
 
 ---
 
+## ✅ AA. Ch. 13 – diffusion claims broader than the evidence *(fixed)*
+
+**Was:** "On D4RL benchmarks, diffusion-class policies consistently outperform Gaussian policy baselines"; "the architectural trend is clear … diffusion policies are replacing Gaussian policies"; DQL and DTQL presented as "converging" on Transformer backbones.
+
+**Now (EN + RU):** Diffusion-QL reported the best results among the compared methods on most, not all, D4RL tasks; Diffusion Policy is introduced as imitation learning (no reward, no critic); diffusion and Transformer architectures are a promising, not dominant, direction; the listed methods are not described as using Transformer backbones.
+
+---
+
 ## ✅ Batch fix (review pass, 2026-06)
 
 | Item | Fix applied |

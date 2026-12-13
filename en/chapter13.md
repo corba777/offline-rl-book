@@ -150,7 +150,7 @@ A model that averages operator strategies may produce an action no operator ever
 
 ### Diffusion Policy: Architecture and Temporal Horizons
 
-**Diffusion Policy** (Chi et al., RSS 2023) applies the denoising diffusion framework to action generation. At inference time, the policy starts from pure Gaussian noise in action space and iteratively denoises it conditioned on the current observation:
+**Diffusion Policy** (Chi et al., RSS 2023) applies the denoising diffusion framework to action generation. It is imitation learning for robot manipulation: trained on demonstrations, with no reward and no critic. At inference time, the policy starts from pure Gaussian noise in action space and iteratively denoises it conditioned on the current observation:
 
 $$A^{k-1}_t = \alpha \left( A^k_t - \gamma\, \epsilon_\theta(O_t, A^k_t, k) + \mathcal{N}(0, \sigma^2 I) \right)$$
 
@@ -182,15 +182,17 @@ The computational cost of iterative denoising – typically 10–100 forward pas
 
 The combination of diffusion and Transformer architectures is an active direction, driven by a concrete observation: the denoising network inside a diffusion model does not have to be a U-Net. **Diffusion Transformers (DiT)** (Peebles & Xie, ICCV 2023) replaced the U-Net backbone with a standard Transformer in image generation and demonstrated favorable scaling – larger models trained on more data improve predictably. The natural question for offline RL is whether the same substitution works for policy and planning networks.
 
-Several lines of work are converging on this:
+Several lines of work bring diffusion into offline RL, though not yet with Transformer backbones as a rule:
 
-**Diffusion Q-Learning (DQL)** (Wang et al., ICLR 2023) uses a diffusion model as the policy class inside an actor-critic framework for offline RL. The diffusion policy generates high-quality actions from the data distribution while a Q-function provides guidance toward high-reward regions. On D4RL benchmarks, diffusion-class policies consistently outperform Gaussian policy baselines.
+**Diffusion Q-Learning (DQL)** (Wang et al., ICLR 2023) uses a diffusion model as the policy class inside an actor-critic framework for offline RL. The policy is trained with the denoising loss on dataset actions, which keeps it near the behavior policy, plus a term that maximizes $Q$ of the generated action, backpropagated through the denoising chain. On D4RL, Diffusion-QL reported the best results among the methods it compared against – Gaussian-policy methods such as CQL and IQL among them – on most of the tasks it was evaluated on, not on all of them.
 
 **DTQL** (Chen et al., NeurIPS 2024) addresses the inference cost problem: iterative denoising is too slow for fast control loops. DTQL trains a dual-policy system – a diffusion model for behavior cloning that defines a trust region, and a fast one-step policy for actual deployment. This separation decouples expressiveness from inference speed, a practically important design for industrial applications.
 
 **Reasoning with Latent Diffusion** (Venkatraman et al., ICLR 2024) applies diffusion in the latent space of a world model rather than in action space – combining model-based planning with diffusion's multimodal expressiveness.
 
-The architectural trend is clear even if a single dominant "DiT for offline RL" paper does not yet exist: Transformer backbones are replacing U-Nets inside diffusion policies, and diffusion policies are replacing Gaussian policies as the expressive policy class of choice for offline RL. Whether this combination scales the way language models do – where a single large model trained on diverse data transfers to new tasks with minimal fine-tuning – is the open empirical question that the next few years will answer.
+<!-- book-insert: ch13-diffusion-methods -->
+
+There is no "DiT for offline RL" result yet, and the evidence does not show either architecture dominating. Transformer backbones appear inside diffusion policies – Diffusion Policy itself offers one – and diffusion policies are a promising expressive policy class for offline RL, at a cost in inference time and tuning that Gaussian policies do not pay. Whether this combination scales the way language models do – where a single large model trained on diverse data transfers to new tasks with minimal fine-tuning – is the open empirical question that the next few years will answer.
 
 ### Offline-to-Online: Bridging the Gap
 
