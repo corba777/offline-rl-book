@@ -295,6 +295,8 @@ If primary improves but a guardrail breaks tolerance, the answer is **not** to s
 
 With tolerances $\tau_{\text{cost}} = +5\%$ and $\tau_{\text{calls}} = +10\%$, the candidate **passes** success and safety but **fails** cost ($0.044 > 1.05 \times 0.041$). The contract rejects deployment until cost is brought down – even though success beat both baselines.
 
+<!-- book-insert: ch12-unit-of-replication -->
+
 This contract is the agentic analogue of Chapter 13’s **Industrial Deployment: Gated Readiness**: offline metrics and OPE inform Gate 2; the evaluation contract is what Gate 3 (shadow) and Gate 4 (limited rollout) must verify on live tasks.
 
 ---
