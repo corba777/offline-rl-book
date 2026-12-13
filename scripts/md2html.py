@@ -188,6 +188,8 @@ def convert_file(md_path, out_path):
     """Convert one .md file to .html."""
     text = md_path.read_text(encoding="utf-8")
     fm, body = parse_front_matter(text)
+    # <!-- book-insert: NAME --> marks book-only text (see build_pdf.py); the website leaves it out.
+    body = re.sub(r"^<!-- book-insert: [\w-]+ -->[ \t]*\n?", "", body, flags=re.M)
     title = fm.get("title", "Chapter")
     lang = fm.get("lang", "en")
     if lang == "ru":

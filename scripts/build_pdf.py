@@ -17,6 +17,18 @@ Usage (from the repo root):
     python scripts/build_pdf.py --leanpub  # -> build/leanpub/: EPUB and PDF, both with the cover,
                                            #    and the Russian edition in build/leanpub/ru/
     python scripts/build_pdf.py --lang ru  # any of the above from ru/ (Leanpub only)
+    python scripts/build_pdf.py --no-extras  # the public edition, even if the extras are present
+
+Book-only material (the Leanpub edition) lives in a private repository, cloned next
+to this one as ../offline-rl-book-private (or set OFFLINE_RL_BOOK_EXTRAS, or pass
+--extras DIR). When it is there, every build includes it; CI does not have it, so
+the PDF on GitHub is the public edition. Its layout:
+    book.json            {"chapters": [{"file": "chapter14.md", "after": "chapter13.md"}]}
+                         extra chapters, each in en/ and ru/, placed after a chapter of this repo
+    en/, ru/             the extra chapters; their ../figures/ paths resolve in the extras repo
+    en/inserts/NAME.md   text that replaces a line <!-- book-insert: NAME --> in a chapter here
+    figures/             figures of the extra chapters and inserts
+On the website (md2html.py) the book-insert lines are dropped.
 
 The EPUB is the ebook sold on Leanpub (pay what you want, free minimum); CI
 does not build or publish it, nor the PDF with a cover page: the PDF on GitHub
@@ -57,9 +69,37 @@ LANG = {
 }
 
 
+EXTRAS = None   # the private extras repository (Path), set in main()
+INSERT = re.compile(r"^<!-- book-insert: ([\w-]+) -->[ \t]*$", flags=re.M)
+
+
 def chapters(lang):
-    return [f"{lang}/chapter{i}.md" for i in range(1, 14)] + [f"{lang}/appendix.md", f"{lang}/appendix_b.md",
-                                                          f"{lang}/appendix_c.md"]
+    """Chapter files in book order: this repo's, with the extras' chapters slotted in."""
+    files = [ROOT / lang / f"chapter{i}.md" for i in range(1, 14)] + \
+            [ROOT / lang / name for name in ("appendix.md", "appendix_b.md", "appendix_c.md")]
+    if EXTRAS is None:
+        return files
+    import json
+    manifest = json.loads((EXTRAS / "book.json").read_text(encoding="utf-8"))
+    for entry in reversed(manifest.get("chapters", [])):
+        extra = EXTRAS / lang / entry["file"]
+        if not extra.exists():
+            sys.exit(f"extras: {extra} is listed in book.json but missing")
+        after = [f.name for f in files].index(entry["after"])
+        files.insert(after + 1, extra)
+    return files
+
+
+def insert_extras(text, lang):
+    """Replace each <!-- book-insert: NAME --> line with the extras' text, or drop it."""
+    def repl(m):
+        if EXTRAS is None:
+            return ""
+        src = EXTRAS / lang / "inserts" / f"{m.group(1)}.md"
+        if not src.exists():
+            sys.exit(f"extras: {src} is missing (used by <!-- book-insert: {m.group(1)} -->)")
+        return src.read_text(encoding="utf-8").strip()
+    return INSERT.sub(repl, text)
 
 
 def edition():
@@ -86,13 +126,14 @@ def chapter_id(rel):
     """Anchor for a chapter file: en/chapter4.md -> ch4, en/appendix.md -> appendix,
     en/appendix_b.md -> appendix_b."""
     stem = Path(rel).stem
-    return stem if stem.startswith("appendix") else "ch" + stem.removeprefix("chapter")
+    return "ch" + stem.removeprefix("chapter") if re.fullmatch(r"chapter\d+", stem) else stem
 
 
 def preprocess(text, figdir, anchor, epub=False, raster_svg=False, lang="en"):
     """Turn one chapter's Markdown into pandoc-friendly Markdown for LaTeX (or EPUB).
     raster_svg: diagrams as 300 dpi PNGs instead of vector PDFs (see build_pdf)."""
     text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)                  # front matter
+    text = insert_extras(text, lang)
     # "Приложение: выбор алгоритма" loses its prefix, so the title gets its capital letter.
     text = re.sub(r"^# (?:Chapter \d+|Appendix(?: [A-Z])?|Глава \d+|Приложение(?: [A-ZА-Я])?): (.*)$",
                   lambda m: f"# {m.group(1)[:1].upper()}{m.group(1)[1:]} {{#{anchor}}}", text, count=1, flags=re.M)
@@ -125,7 +166,9 @@ def preprocess(text, figdir, anchor, epub=False, raster_svg=False, lang="en"):
 
     def figure(m):
         alt, path = m.group(1), m.group(2)
-        src = (ROOT / lang / path).resolve()
+        # A figure of the extras (an extra chapter or an insert) lives in the extras repo.
+        bases = [ROOT / lang] + ([EXTRAS / lang] if EXTRAS is not None else [])
+        src = next((b / path for b in bases if (b / path).exists()), bases[0] / path).resolve()
         if src.suffix == ".svg" and epub:
             # EPUB 3 readers render SVG; keep it vector, with the same font substitution.
             dst = figdir / (src.parent.name + "_" + src.name)
@@ -164,7 +207,18 @@ def main():
                     help="build the EPUB and the PDF, both with the cover, into build/leanpub/ "
                          "(English) and build/leanpub/ru/ (Russian)")
     ap.add_argument("--lang", choices=sorted(LANG), default="en", help="edition (default: en)")
+    ap.add_argument("--extras", help="the private extras repository (default: $OFFLINE_RL_BOOK_EXTRAS "
+                                     "or ../offline-rl-book-private, if present)")
+    ap.add_argument("--no-extras", action="store_true", help="build the public edition only")
     args = ap.parse_args()
+    global EXTRAS
+    if not args.no_extras:
+        import os
+        extras = Path(args.extras or os.environ.get("OFFLINE_RL_BOOK_EXTRAS") or ROOT.parent / "offline-rl-book-private")
+        if args.extras and not (extras / "book.json").exists():
+            sys.exit(f"extras: {extras}/book.json not found")
+        EXTRAS = extras.resolve() if (extras / "book.json").exists() else None
+    print(f"Edition: {'with extras from ' + str(EXTRAS) if EXTRAS else 'public (no extras)'}")
     custom_out = args.out != ap.get_default("out")
     if args.leanpub:
         dest = Path(args.out) if custom_out else ROOT / "build" / "leanpub"
@@ -192,7 +246,7 @@ def leanpub_toc(lang="en"):
     skip = {"References", "Литература", "Ссылки"}
     items = []
     for k, rel in enumerate(chapters(lang), start=1):
-        text = re.sub(r"```.*?```", "", (ROOT / rel).read_text(encoding="utf-8"), flags=re.S)
+        text = re.sub(r"```.*?```", "", insert_extras(rel.read_text(encoding="utf-8"), lang), flags=re.S)
         title = re.search(r"^# (?:Chapter \d+|Appendix(?: [A-Z])?|Глава \d+|Приложение(?: [A-ZА-Я])?): (.*)$",
                           text, flags=re.M).group(1)
         title = title[:1].upper() + title[1:]
@@ -220,12 +274,12 @@ def build_pdf(out, tex_only=False, cover=False, raster_svg=False, lang="en"):
     L = LANG[lang]
     parts = []
     for rel in chapters(lang):
-        md = preprocess((ROOT / rel).read_text(encoding="utf-8"), figdir, chapter_id(rel),
+        md = preprocess(rel.read_text(encoding="utf-8"), figdir, chapter_id(rel),
                         raster_svg=raster_svg, lang=lang)
         if rel == chapters(lang)[0]:
             # Title page and contents are numbered i, ii, ...; Chapter 1 starts at page 1.
             md = "```{=latex}\n\\clearpage\n\\pagenumbering{arabic}\n```\n\n" + md
-        if rel.endswith("appendix.md"):
+        if rel.name == "appendix.md":
             md = "\n```{=latex}\n\\appendix\n```\n\n" + md
         parts.append(md)
     (out / "book.md").write_text("\n\n".join(parts), encoding="utf-8")
@@ -358,7 +412,7 @@ def build_epub(out, lang="en"):
     # Cover in the style of the README banner; the PNG is also what Leanpub asks for.
     subprocess.run(["rsvg-convert", "-w", "1600", "-h", "2400", "-o", str(out / "cover.png"),
                     str(COVERS / L["cover"])], check=True)
-    parts = [preprocess((ROOT / rel).read_text(encoding="utf-8"), figdir, chapter_id(rel), epub=True, lang=lang)
+    parts = [preprocess(rel.read_text(encoding="utf-8"), figdir, chapter_id(rel), epub=True, lang=lang)
              for rel in chapters(lang)]
     # Same text as "About this book" in the Leanpub PDF, right after the title page.
     parts.insert(0, f"# {L['about']} {{.unnumbered .unlisted}}\n\n" + about_text(lang))
