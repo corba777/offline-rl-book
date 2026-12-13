@@ -188,7 +188,7 @@ Start with the paper's $\lambda = 2.5$ on standard benchmarks, or with our more 
 
 **Sensitive to $\lambda$ / $\beta$.** The balance between exploiting the critic and staying close to the data is task-dependent. Poor tuning can yield either a near-BC policy (no improvement) or an overconfident one (OOD failure).
 
-**Deterministic policy (TD3+BC).** A deterministic policy cannot represent multimodal behavior. A unimodal Gaussian actor, as in AWAC or CQL, does not solve this either, because it averages the modes; highly multimodal behavior needs an expressive policy class such as a mixture or a diffusion policy (Chapter 13).
+**Deterministic policy (TD3+BC).** A deterministic policy cannot represent multimodal behavior. A unimodal Gaussian actor does not solve this either: fitted by weighted likelihood, as in AWAC, it centres on the average of the modes and spreads over the gap between them; trained to maximize $Q$, as in CQL, it can settle on one mode but cannot keep both; highly multimodal behavior needs an expressive policy class such as a mixture or a diffusion policy (Chapter 13).
 
 ---
 

@@ -427,7 +427,7 @@ The fundamental difference: CQL is **active** about pessimism – it explicitly 
 
 **Two hyperparameters to tune.** $\tau$ and $\beta$ interact. A higher $\tau$ raises $V$ and therefore lowers $A = Q - V$, so fewer actions keep a positive advantage; $\beta$ then sets how sharply those few are preferred. Tuning the pair takes more effort than tuning CQL's single $\alpha$.
 
-**Deterministic policy.** The deterministic actor can struggle when the good actions in a state are multimodal. A unimodal Gaussian does not fix this: as Chapter 13 explains, it averages the modes as well. Multimodal behavior needs an expressive policy class, such as a mixture or a diffusion policy.
+**Deterministic policy.** The deterministic actor can struggle when the good actions in a state are multimodal. A unimodal Gaussian does not fix this: its mean is the same average of the modes, and its samples spread over the gap between them (Chapter 13). Multimodal behavior needs an expressive policy class, such as a mixture or a diffusion policy.
 
 ---
 

@@ -298,6 +298,14 @@ Body (Safe Offline RL): "**Conservative Safety Critics** (Le Cleac'h et al., 202
 
 ---
 
+## ✅ Z. Ch. 13 (and Ch. 5, 6) – "a Gaussian policy predicts the mean of two modes" *(fixed)*
+
+**Was:** the multimodal action problem was stated for any Gaussian policy ("it predicts their mean", "Gaussian collapses"); Ch. 5 and 6 repeated that a unimodal Gaussian "averages the modes".
+
+**Now (EN + RU):** three cases are separated. A squared-error regressor outputs $\mathbb{E}[a|s]$; a maximum-likelihood Gaussian has the same mean and, when sampled, puts its highest density in the gap between well-separated modes; only a mixture or diffusion policy represents both. Ch. 6 adds that a Gaussian actor trained to maximize $Q$ (CQL) can settle on one mode. The equation is relabelled *mean-action collapse*, and the averaged industrial action *may* be invalid rather than necessarily catastrophic.
+
+---
+
 ## ✅ Batch fix (review pass, 2026-06)
 
 | Item | Fix applied |
