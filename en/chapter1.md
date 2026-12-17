@@ -274,7 +274,11 @@ Under its assumptions – a no-regret learner, and a bound on how much a single 
 
 The problem: step 3 requires **querying the expert online**. In industrial settings, this means asking a human operator to label states during deployment – expensive and often impractical.
 
-This is precisely why **offline RL** exists: we want to improve beyond BC without additional data collection.
+A cheaper variant fits a plant better. In HG-DAgger ([Kelly et al., 2019](https://arxiv.org/abs/1810.02890)) the expert does not label every state: they watch the policy run, take over when it heads somewhere they do not like, and hand control back once the process is safe again. Only the takeover segments are added to the data. This is how an advisory controller is usually commissioned anyway – the agent proposes, the operator accepts, corrects or overrides – and every correction is a label at a state the new policy actually reached. RLIF ([Luo et al., 2024](https://arxiv.org/abs/2311.12996)) treats the takeover itself as the signal: the step before an intervention is penalized, and an off-policy RL algorithm learns from all steps, intervened or not. Either way, the log of a supervised deployment becomes a dataset, with a catch: the operator labels only where they chose to step in, and an accepted action is no evidence that it was good – perhaps nobody was looking.
+
+All of these variants still need the policy running on the plant under supervision. This is precisely why **offline RL** exists: we want to improve beyond BC from the logs we already have, before a new policy touches the process.
+
+<!-- book-insert: ch1-operator-in-the-loop -->
 
 ---
 
@@ -305,5 +309,7 @@ This is the offline RL problem. Chapter 2 defines it formally and shows why naiv
 
 - Ross, S., & Bagnell, D. (2010). *Efficient Reductions for Imitation Learning.* AISTATS.
 - Ross, S., Gordon, G., & Bagnell, D. (2011). *A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning.* AISTATS. *(DAgger)*
+- Kelly, M., Sidrane, C., Driggs-Campbell, K., & Kochenderfer, M. J. (2019). *HG-DAgger: Interactive Imitation Learning with Human Experts.* [arXiv:1810.02890](https://arxiv.org/abs/1810.02890). *(expert takes over only when needed)*
+- Luo, J., Dong, P., Zhai, Y., Ma, Y., & Levine, S. (2024). *RLIF: Interactive Imitation Learning as Reinforcement Learning.* ICLR. [arXiv:2311.12996](https://arxiv.org/abs/2311.12996). *(intervention as a reward signal)*
 - Pomerleau, D. (1989). *ALVINN: An Autonomous Land Vehicle in a Neural Network.* NeurIPS. *(Original BC)*
 - Levine, S., Kumar, A., Tucker, G., & Fu, J. (2020). *Offline Reinforcement Learning: Tutorial, Review, and Perspectives on Open Problems.* [arXiv:2005.01643](https://arxiv.org/abs/2005.01643).

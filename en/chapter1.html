@@ -259,7 +259,8 @@ Testing:   s₁ → s₂' → s₃''  (small errors → unseen states → larger
 </ol>
 <p>Under its assumptions – a no-regret learner, and a bound on how much a single wrong action can raise the expert's cost-to-go – DAgger achieves an $\mathcal{O}(H)$ bound instead of $\mathcal{O}(H^2)$, because the policy is now trained on the states it actually visits.</p>
 <p>The problem: step 3 requires <strong>querying the expert online</strong>. In industrial settings, this means asking a human operator to label states during deployment – expensive and often impractical.</p>
-<p>This is precisely why <strong>offline RL</strong> exists: we want to improve beyond BC without additional data collection.</p>
+<p>A cheaper variant fits a plant better. In HG-DAgger (<a href="https://arxiv.org/abs/1810.02890">Kelly et al., 2019</a>) the expert does not label every state: they watch the policy run, take over when it heads somewhere they do not like, and hand control back once the process is safe again. Only the takeover segments are added to the data. This is how an advisory controller is usually commissioned anyway – the agent proposes, the operator accepts, corrects or overrides – and every correction is a label at a state the new policy actually reached. RLIF (<a href="https://arxiv.org/abs/2311.12996">Luo et al., 2024</a>) treats the takeover itself as the signal: the step before an intervention is penalized, and an off-policy RL algorithm learns from all steps, intervened or not. Either way, the log of a supervised deployment becomes a dataset, with a catch: the operator labels only where they chose to step in, and an accepted action is no evidence that it was good – perhaps nobody was looking.</p>
+<p>All of these variants still need the policy running on the plant under supervision. This is precisely why <strong>offline RL</strong> exists: we want to improve beyond BC from the logs we already have, before a new policy touches the process.</p>
 <hr />
 <h2>Summary</h2>
 <table>
@@ -306,6 +307,8 @@ Testing:   s₁ → s₂' → s₃''  (small errors → unseen states → larger
 <ul>
 <li>Ross, S., &amp; Bagnell, D. (2010). <em>Efficient Reductions for Imitation Learning.</em> AISTATS.</li>
 <li>Ross, S., Gordon, G., &amp; Bagnell, D. (2011). <em>A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning.</em> AISTATS. <em>(DAgger)</em></li>
+<li>Kelly, M., Sidrane, C., Driggs-Campbell, K., &amp; Kochenderfer, M. J. (2019). <em>HG-DAgger: Interactive Imitation Learning with Human Experts.</em> <a href="https://arxiv.org/abs/1810.02890">arXiv:1810.02890</a>. <em>(expert takes over only when needed)</em></li>
+<li>Luo, J., Dong, P., Zhai, Y., Ma, Y., &amp; Levine, S. (2024). <em>RLIF: Interactive Imitation Learning as Reinforcement Learning.</em> ICLR. <a href="https://arxiv.org/abs/2311.12996">arXiv:2311.12996</a>. <em>(intervention as a reward signal)</em></li>
 <li>Pomerleau, D. (1989). <em>ALVINN: An Autonomous Land Vehicle in a Neural Network.</em> NeurIPS. <em>(Original BC)</em></li>
 <li>Levine, S., Kumar, A., Tucker, G., &amp; Fu, J. (2020). <em>Offline Reinforcement Learning: Tutorial, Review, and Perspectives on Open Problems.</em> <a href="https://arxiv.org/abs/2005.01643">arXiv:2005.01643</a>.</li>
 </ul></main>

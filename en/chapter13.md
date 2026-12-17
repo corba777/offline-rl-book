@@ -260,6 +260,8 @@ Industrial rollout should be treated as a **sequence of admission gates**, not a
 
 **Stop / fallback:** Automatic revert to **BC/rules**, **baseline MPC**, or **manual control** on alarm – not “let the RL policy ride through.”
 
+<!-- book-insert: ch13-operator-in-the-loop -->
+
 ---
 
 > **Example metrics from the Chapter 10 case study (illustrative only).**  

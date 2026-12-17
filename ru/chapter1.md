@@ -274,7 +274,11 @@ $$J(\pi_\beta) - J(\pi_\theta) \leq \epsilon H^2 \cdot C$$
 
 Проблема: шаг 3 требует **опроса эксперта в онлайн-режиме**. В промышленных условиях это означает просьбу к оператору размечать состояния во время работы – дорого и зачастую нереализуемо.
 
-Именно поэтому существует **offline RL**: мы хотим улучшить результат сверх BC без дополнительного сбора данных.
+Для установки лучше подходит более дешёвый вариант. В HG-DAgger ([Kelly et al., 2019](https://arxiv.org/abs/1810.02890)) эксперт не размечает каждое состояние: он смотрит, как работает политика, перехватывает управление, когда она ведёт процесс не туда, и возвращает его, когда процесс снова в безопасной зоне. В данные добавляются только участки перехвата. Примерно так и вводят в эксплуатацию советующий регулятор: агент предлагает, оператор принимает, правит или отменяет, – и каждая правка становится меткой в состоянии, до которого дошла именно новая политика. RLIF ([Luo et al., 2024](https://arxiv.org/abs/2311.12996)) использует как сигнал сам перехват: шаг перед вмешательством штрафуется, а off-policy алгоритм RL учится на всех шагах, с вмешательством и без. В обоих случаях лог работы под надзором становится датасетом – но с подвохом: оператор ставит метки только там, где сам решил вмешаться, а принятое действие ещё не означает, что оно было хорошим: возможно, никто просто не смотрел.
+
+Всем этим вариантам по-прежнему нужна политика, работающая на установке под надзором. Именно поэтому существует **offline RL**: мы хотим улучшить результат сверх BC по уже накопленным логам, до того как новая политика коснётся процесса.
+
+<!-- book-insert: ch1-operator-in-the-loop -->
 
 ---
 
@@ -305,5 +309,7 @@ BC терпит неудачу, потому что рассматривает �
 
 - Ross, S., & Bagnell, D. (2010). *Efficient Reductions for Imitation Learning.* AISTATS.
 - Ross, S., Gordon, G., & Bagnell, D. (2011). *A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning.* AISTATS. *(DAgger)*
+- Kelly, M., Sidrane, C., Driggs-Campbell, K., & Kochenderfer, M. J. (2019). *HG-DAgger: Interactive Imitation Learning with Human Experts.* [arXiv:1810.02890](https://arxiv.org/abs/1810.02890). *(эксперт вмешивается только при необходимости)*
+- Luo, J., Dong, P., Zhai, Y., Ma, Y., & Levine, S. (2024). *RLIF: Interactive Imitation Learning as Reinforcement Learning.* ICLR. [arXiv:2311.12996](https://arxiv.org/abs/2311.12996). *(вмешательство как сигнал награды)*
 - Pomerleau, D. (1989). *ALVINN: An Autonomous Land Vehicle in a Neural Network.* NeurIPS. *(Оригинальный BC)*
 - Levine, S., Kumar, A., Tucker, G., & Fu, J. (2020). *Offline Reinforcement Learning: Tutorial, Review, and Perspectives on Open Problems.* [arXiv:2005.01643](https://arxiv.org/abs/2005.01643).
