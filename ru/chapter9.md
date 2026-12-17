@@ -434,9 +434,9 @@ $$\max_{\pi:\ J_{C_i}(\pi) \leq d_i} J(\pi) = \min_{\lambda \geq 0}\; \max_\pi\;
 В офлайн-случае $J(\pi)$ и $J_{C_i}(\pi)$ оцениваются через critics $Q_R$ и $Q_{C_i}$, обученные по логам для текущей политики и усреднённые по состояниям датасета. Обучение чередует шаги:
 
 $$\theta \leftarrow \theta + \eta_\pi \nabla_\theta \hat{L} \qquad (\text{градиентный подъём по } \theta)$$
-$$\lambda_i \leftarrow \max\!\bigl(0,\; \lambda_i + \eta_\lambda \cdot (\hat{J}_{C_i} - d_i)\bigr) \qquad (\text{подъём по } \lambda_i)$$
+$$\lambda_i \leftarrow \max\!\bigl(0,\; \lambda_i + \eta_\lambda \cdot (\hat{J}_{C_i} - d_i)\bigr) \qquad (\text{проекционный спуск по } \lambda_i)$$
 
-$\lambda_i$ *растёт*, пока оценка стоимости превышает бюджет, – нарушение становится дороже.
+Второй шаг – спуск: $\partial L / \partial \lambda_i = -(J_{C_i} - d_i)$, а внешняя задача минимизирует по $\lambda \geq 0$, так что обновление делает шаг против градиента с отсечением в нуле. Попросту говоря, $\lambda_i$ *растёт*, пока оценка стоимости превышает бюджет, – нарушение становится дороже.
 
 ```python
 class LagrangianPolicyOptimizer:

@@ -85,7 +85,7 @@
 <p>Пусть поведенческая политика, генерировавшая данные, обозначается $\pi_\beta$. Датасет $\mathcal{D}$ состоит из переходов, сэмплированных из <strong>поведенческого распределения</strong>:</p>
 <p><div class="math-display">$$(s, a) \sim d^{\pi_\beta}(s) \cdot \pi_\beta(a \mid s)$$</div></p>
 <p>где $d^{\pi_\beta}(s)$ – <strong>распределение посещаемости состояний</strong>: как часто поведенческая политика оказывается в каждом состоянии.</p>
-<p>BC минимизирует <strong>потерю имитации</strong>:</p>
+<p>BC минимизирует <strong>функцию потерь имитации</strong>:</p>
 <p><div class="math-display">$$\mathcal{L}_{BC}(\theta) = \mathbb{E}_{(s,a) \sim d^{\pi_\beta}} \left[ -\log \pi_\theta(a \mid s) \right]$$</div></p>
 <p>В интерпретации максимального правдоподобия это эквивалентно минимизации KL-дивергенции между обученной политикой и поведенческой политикой <strong>в состояниях, посещаемых поведенческой политикой</strong>:</p>
 <p><div class="math-display">$$\mathcal{L}_{BC}(\theta) = \mathbb{E}_{s \sim d^{\pi_\beta}} \left[ D_{KL}\left(\pi_\beta(\cdot \mid s) \,\|\, \pi_\theta(\cdot \mid s)\right) \right] + \text{const}$$</div></p>

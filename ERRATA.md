@@ -365,6 +365,17 @@ Body (Safe Offline RL): "**Conservative Safety Critics** (Le Cleac'h et al., 202
 
 ---
 
+## ✅ AH. Regression review of 1.1.10 – dual update, fallback wording *(fixed)*
+
+**Was / Now (EN + RU):**
+- **Ch. 9.** The multiplier update was labelled "ascent on $\lambda_i$"; with $L = J - \sum_i \lambda_i (J_{C_i} - d_i)$ minimized over $\lambda \geq 0$ it is projected descent, and the text now says why.
+- **Ch. 3.** The long-horizon row of the OPE table: the variance of a product of $H$ ratios *can* grow exponentially, as in Ch. 12.
+- **Ch. 12.** The variance of the trajectory-level signal equals the whole sum only with the exact $V(h_0)$ as baseline; an estimated baseline adds its own.
+- **Ch. 10.** The fallback policy is an alternative controller, not "a safe default"; a conservative offline policy extrapolates less but is not thereby safe in a given disturbed state.
+- **Ch. 1 (RU).** «функция потерь имитации».
+
+---
+
 ## ✅ AG. Audit of 1.1.10 – fallback evidence, importance-weight variance, terminology *(fixed)*
 
 **Was / Now (EN + RU):**

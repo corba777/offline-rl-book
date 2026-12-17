@@ -965,12 +965,12 @@
 </ul>
 <p><strong>What to do when drift is detected:</strong> Reduce confidence in the RL policy. Options include: (1) switch to a <strong>fallback policy</strong> (see below); (2) scale down the RL action (blend with a safe baseline); (3) trigger a human review or alert; (4) schedule a <strong>retrain</strong> on historical + recent deployment data. There is no universal trigger for retraining: choose the threshold on the drift score from process risk and from how quickly the plant changes, and revisit it as you learn how drift shows up in your data.</p>
 <h3>Fallback Offline RL</h3>
-<p>A <strong>fallback policy</strong> is a safe default used when the primary RL policy is deemed unreliable: after drift is detected, when a constraint violation is predicted or observed, or when uncertainty is above threshold.</p>
+<p>A <strong>fallback policy</strong> is the alternative controller used when the primary RL policy is deemed unreliable: after drift is detected, when a constraint violation is predicted or observed, or when uncertainty is above threshold.</p>
 <p><strong>Choosing the fallback:</strong></p>
 <ul>
 <li><strong>Behavioral cloning (BC)</strong> on the same dataset is a natural choice: it stays close to the historical behavior that generated the data and tends to avoid extreme actions. Its weakness is compounding error in OOD states – but if the fallback is only used when the state is already flagged as OOD or uncertain, BC’s conservatism is often acceptable.</li>
 <li><strong>PID or rule-based controller:</strong> A hand-tuned PID that only corrects toward setpoint, or a small set of safety rules (e.g. “if level &gt; 0.8, reduce flow”), gives interpretable, predictable behavior. It does not improve on the behavior policy but avoids catastrophic RL extrapolation.</li>
-<li><strong>Conservative offline RL:</strong> A policy trained with strong conservatism (e.g. CQL with high $\alpha$, or IQL with a narrow advantage filter) can serve as fallback: lower reward than the primary policy but safer when the primary is uncertain.</li>
+<li><strong>Conservative offline RL:</strong> A policy trained with strong conservatism (e.g. CQL with high $\alpha$, or IQL with a narrow advantage filter) can serve as fallback: lower reward than the primary policy, and less prone to extrapolate where the primary is uncertain. Being more conservative does not make it safe in a given disturbed state; that has to be checked like any other fallback.</li>
 </ul>
 <p><strong>Switching logic (example):</strong></p>
 <ol>

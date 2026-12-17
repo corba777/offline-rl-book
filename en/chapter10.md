@@ -561,13 +561,13 @@ Neither approach removes the need for the constraint calibration described earli
 
 ### Fallback Offline RL
 
-A **fallback policy** is a safe default used when the primary RL policy is deemed unreliable: after drift is detected, when a constraint violation is predicted or observed, or when uncertainty is above threshold.
+A **fallback policy** is the alternative controller used when the primary RL policy is deemed unreliable: after drift is detected, when a constraint violation is predicted or observed, or when uncertainty is above threshold.
 
 **Choosing the fallback:**
 
 - **Behavioral cloning (BC)** on the same dataset is a natural choice: it stays close to the historical behavior that generated the data and tends to avoid extreme actions. Its weakness is compounding error in OOD states – but if the fallback is only used when the state is already flagged as OOD or uncertain, BC’s conservatism is often acceptable.
 - **PID or rule-based controller:** A hand-tuned PID that only corrects toward setpoint, or a small set of safety rules (e.g. “if level &gt; 0.8, reduce flow”), gives interpretable, predictable behavior. It does not improve on the behavior policy but avoids catastrophic RL extrapolation.
-- **Conservative offline RL:** A policy trained with strong conservatism (e.g. CQL with high $\alpha$, or IQL with a narrow advantage filter) can serve as fallback: lower reward than the primary policy but safer when the primary is uncertain.
+- **Conservative offline RL:** A policy trained with strong conservatism (e.g. CQL with high $\alpha$, or IQL with a narrow advantage filter) can serve as fallback: lower reward than the primary policy, and less prone to extrapolate where the primary is uncertain. Being more conservative does not make it safe in a given disturbed state; that has to be checked like any other fallback.
 
 **Switching logic (example):**
 

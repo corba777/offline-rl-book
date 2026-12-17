@@ -396,8 +396,8 @@
 <h3>Primal-Dual Updates Offline</h3>
 <p>Offline, $J(\pi)$ and $J_{C_i}(\pi)$ are estimated with critics $Q_R$ and $Q_{C_i}$ learned from the logs for the current policy, averaged over dataset states. Training alternates</p>
 <p><div class="math-display">$$\theta \leftarrow \theta + \eta_\pi \nabla_\theta \hat{L} \qquad (\text{gradient ascent in } \theta)$$</div></p>
-<p><div class="math-display">$$\lambda_i \leftarrow \max\!\bigl(0,\; \lambda_i + \eta_\lambda \cdot (\hat{J}_{C_i} - d_i)\bigr) \qquad (\text{ascent on } \lambda_i)$$</div></p>
-<p>so $\lambda_i$ grows while the estimated cost exceeds its budget, and violating the constraint becomes more expensive.</p>
+<p><div class="math-display">$$\lambda_i \leftarrow \max\!\bigl(0,\; \lambda_i + \eta_\lambda \cdot (\hat{J}_{C_i} - d_i)\bigr) \qquad (\text{projected descent in } \lambda_i)$$</div></p>
+<p>The second step descends: $\partial L / \partial \lambda_i = -(J_{C_i} - d_i)$, and the outer problem minimizes over $\lambda \geq 0$, so a step against the gradient, clipped at zero, is what the update does. In plain terms, $\lambda_i$ grows while the estimated cost exceeds its budget, and violating the constraint becomes more expensive.</p>
 <div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">LagrangianPolicyOptimizer</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Constrained offline RL via primal-dual saddle-point updates.</span>

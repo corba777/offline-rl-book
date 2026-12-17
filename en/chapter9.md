@@ -451,9 +451,9 @@ In practice the multiplier $\lambda_i$ is a price: it rises while its constraint
 Offline, $J(\pi)$ and $J_{C_i}(\pi)$ are estimated with critics $Q_R$ and $Q_{C_i}$ learned from the logs for the current policy, averaged over dataset states. Training alternates
 
 $$\theta \leftarrow \theta + \eta_\pi \nabla_\theta \hat{L} \qquad (\text{gradient ascent in } \theta)$$
-$$\lambda_i \leftarrow \max\!\bigl(0,\; \lambda_i + \eta_\lambda \cdot (\hat{J}_{C_i} - d_i)\bigr) \qquad (\text{ascent on } \lambda_i)$$
+$$\lambda_i \leftarrow \max\!\bigl(0,\; \lambda_i + \eta_\lambda \cdot (\hat{J}_{C_i} - d_i)\bigr) \qquad (\text{projected descent in } \lambda_i)$$
 
-so $\lambda_i$ grows while the estimated cost exceeds its budget, and violating the constraint becomes more expensive.
+The second step descends: $\partial L / \partial \lambda_i = -(J_{C_i} - d_i)$, and the outer problem minimizes over $\lambda \geq 0$, so a step against the gradient, clipped at zero, is what the update does. In plain terms, $\lambda_i$ grows while the estimated cost exceeds its budget, and violating the constraint becomes more expensive.
 
 ```python
 class LagrangianPolicyOptimizer:

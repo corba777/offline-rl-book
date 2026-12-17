@@ -150,7 +150,7 @@ Bias and variance are only part of the story. Before trusting an estimate, check
 | Failure mode | What goes wrong | Estimators affected | What to check |
 |---|---|---|---|
 | **Support mismatch** | $\pi$ takes actions where $\pi_\beta(a \mid s) \approx 0$ | IS and DR weights explode; DM/FQE extrapolate | Fraction of target actions in low-density regions of the data |
-| **Long horizons** | A product of $H$ ratios has variance that grows roughly exponentially in $H$ | IS, per-decision IS, DR | Effective sample size of the weights, $(\sum_i w_i)^2 / \sum_i w_i^2$ |
+| **Long horizons** | The variance of a product of $H$ ratios can grow exponentially in $H$ | IS, per-decision IS, DR | Effective sample size of the weights, $(\sum_i w_i)^2 / \sum_i w_i^2$ |
 | **Estimated $\pi_\beta$** | The weights use a fitted $\hat\pi_\beta$, and its error enters every ratio | IS, DR | Calibration of $\hat\pi_\beta$ on held-out data |
 | **Deterministic target policy** | For continuous actions $\pi(a \mid s) / \pi_\beta(a \mid s)$ is undefined when $\pi$ is deterministic (a Dirac) | IS, DR | Evaluate a smoothed (stochastic) version of $\pi$, or use FQE |
 | **Identifiability** | Unlogged confounders drive both actions and outcomes, so no estimator can recover $J(\pi)$ from the data | All | Domain knowledge of how the logged actions were chosen |
