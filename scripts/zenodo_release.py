@@ -70,17 +70,34 @@ def new_draft(base, latest_id, token):
     sys.exit("could not get a fresh draft")
 
 
-def upload(url, token, path, attempts=4):
+def upload_rdm(base, draft_id, token, path):
+    """The same file through the InvenioRDM draft-files API, which Zenodo also serves:
+    register the key, send the content, commit."""
+    files = f"{base}/api/records/{draft_id}/draft/files"
+    api("POST", files, token, body=[{"key": path.name}], fatal=False)
+    api("PUT", f"{files}/{path.name}/content", token, data=path.read_bytes(),
+        content_type="application/octet-stream", fatal=False)
+    api("POST", f"{files}/{path.name}/commit", token, fatal=False)
+
+
+def upload(base, draft, token, path, attempts=3):
+    """Legacy bucket upload, retried on server errors; then the InvenioRDM files API."""
+    url = f"{draft['links']['bucket']}/{path.name}"
     for i in range(attempts):
         try:
             return api("PUT", url, token, data=path.read_bytes(),
                        content_type="application/octet-stream", fatal=False)
         except ApiError as e:
-            if e.code < 500 or i == attempts - 1:
+            if e.code < 500:
                 sys.exit(str(e))
-            wait = 30 * 2 ** i
-            print(f"  {e.code}, retrying in {wait} s")
-            time.sleep(wait)
+            print(f"  bucket upload: {e.code}", flush=True)
+            if i < attempts - 1:
+                time.sleep(30 * 2 ** i)
+    print("  trying the draft-files API", flush=True)
+    try:
+        upload_rdm(base, draft["id"], token, path)
+    except ApiError as e:
+        sys.exit(str(e))
 
 
 def main():
@@ -109,7 +126,7 @@ def main():
         api("DELETE", f"{dep}/files/{f['id']}", token)
     for f in args.files:
         print(f"uploading {f.name} ({f.stat().st_size / 1e6:.1f} MB)", flush=True)
-        upload(f"{draft['links']['bucket']}/{f.name}", token, f)
+        upload(base, draft, token, f)
 
     meta = json.loads((ROOT / ".zenodo.json").read_text(encoding="utf-8"))
     meta.update(version=args.version, publication_date=datetime.date.today().isoformat())
