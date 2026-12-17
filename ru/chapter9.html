@@ -296,7 +296,7 @@
 <h3>Алгоритм седловой точки для Offline RL</h3>
 <p>В офлайн-случае $J(\pi)$ и $J_{C_i}(\pi)$ оцениваются через обученные Q-функции. Обучение чередует шаги:</p>
 <p><div class="math-display">$$\theta \leftarrow \theta + \eta_\pi \nabla_\theta \hat{L} \qquad (\text{подъём по политике})$$</div></p>
-<p><div class="math-display">$$\lambda_i \leftarrow \max\!\bigl(0,\; \lambda_i + \eta_\lambda \cdot (\hat{J}_{C_i} - d_i)\bigr) \qquad (\text{подъём двойственного при нарушении})$$</div></p>
+<p><div class="math-display">$$\lambda_i \leftarrow \max\!\bigl(0,\; \lambda_i + \eta_\lambda \cdot (\hat{J}_{C_i} - d_i)\bigr) \qquad (\text{подъём по } \lambda_i)$$</div></p>
 <p>$\lambda_i$ <em>растёт</em> когда стоимость превышает бюджет – нарушение становится дороже.</p>
 <div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">LagrangianPolicyOptimizer</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>

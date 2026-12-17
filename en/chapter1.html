@@ -75,10 +75,10 @@
 <h2>The Idea</h2>
 <p>BC treats the problem as <strong>supervised learning</strong>. Forget that this is sequential decision-making. Forget rewards. Just fit a function that maps states to actions:</p>
 <p><div class="math-display">$$\pi_\theta = \arg\min_\theta \mathbb{E}_{(s,a) \sim \mathcal{D}} \left[ \mathcal{L}(\pi_\theta(s), a) \right]$$</div></p>
-<p>For <strong>continuous actions</strong> (motor torque, temperature setpoint, RPM):</p>
-<p><div class="math-display">$$\mathcal{L} = \| \pi_\theta(s) - a \|^2 \quad \text{(Mean Squared Error)}$$</div></p>
-<p>For <strong>discrete actions</strong> (valve open/close, regime selection):</p>
-<p><div class="math-display">$$\mathcal{L} = -\log \pi_\theta(a \mid s) \quad \text{(Cross-Entropy / Maximum Likelihood)}$$</div></p>
+<p>For <strong>continuous actions</strong> (motor torque, temperature setpoint, RPM), this is the mean squared error:</p>
+<p><div class="math-display">$$\mathcal{L} = \| \pi_\theta(s) - a \|^2$$</div></p>
+<p>For <strong>discrete actions</strong> (valve open/close, regime selection), it is the cross-entropy – the negative log-likelihood, so minimizing it is maximum likelihood:</p>
+<p><div class="math-display">$$\mathcal{L} = -\log \pi_\theta(a \mid s)$$</div></p>
 <p>That's it. Train a neural network. At inference time, observe state $s$, output action $a = \pi_\theta(s)$.</p>
 <hr />
 <h2>Formalization</h2>

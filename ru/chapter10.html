@@ -144,8 +144,9 @@
 <p><div class="math-display">$$T_{t+1} = \left(1 - \frac{\Delta t}{\tau_T}\right)T_t + \frac{\Delta t}{\tau_T} K_T u_T + \underbrace{0.03 \cdot f_t \cdot u_T}_{\text{перекрёстная связь}} + \epsilon_T$$</div></p>
 <p><div class="math-display">$$f_{t+1} = \left(1 - \frac{\Delta t}{\tau_f}\right)f_t + \frac{\Delta t}{\tau_f} K_f \cdot \underbrace{u_{f,t-2}}_{\text{задержка}} + \epsilon_f$$</div></p>
 <p><div class="math-display">$$v_{t+1} = 0.75 - 0.45\,T_{t+1} + 0.38\,f_{t+1} + 0.12\,f_{t+1}(1-T_{t+1}) + \epsilon_v$$</div></p>
-<p><div class="math-display">$$d_{t+1} = 0.55 + 0.25\,f_{t+1} - 0.10\,T_{t+1} + \epsilon_d \quad \text{(плотность, алгебраически от $T$ и $f$)}$$</div></p>
+<p><div class="math-display">$$d_{t+1} = 0.55 + 0.25\,f_{t+1} - 0.10\,T_{t+1} + \epsilon_d$$</div></p>
 <p><div class="math-display">$$L_{t+1} = L_t + \Delta t\left(\underbrace{0.4\,u_{f}}_{\text{приток}} - \underbrace{Q_{out}}_{\text{отбор потребителем}}\right) + \epsilon_L, \qquad Q_{out} = \frac{0.4\, f^*}{K_f} \approx 0.222$$</div></p>
+<p>Вязкость $v$ и плотность $d$ – алгебраические функции $T$ и $f$ с точностью до шума, а не самостоятельные состояния.</p>
 <p>Параметры: $\tau_T = 12$, $K_T = 0.85$, $\tau_f = 8$, $K_f = 0.90$, $\Delta t = 1$. В коде управляющие входы: $a[0]$ (нагрев, $u_{T,t}$), $a[1]$ (поток, $u_f$); оба пересчитываются из $[-1, 1]$ в $[0, 1]$. Отбор $Q_{out}$ не зависит от уровня, поэтому сам по себе уровень никуда не возвращается; величина отбора подобрана так, чтобы приток и отток уравновешивались, когда контур наполнителя стоит на уставке.</p>
 <p>Три вещи намеренно скрыты от физической модели агента:
 1. Член перекрёстной связи $0.03 f_t u_T$ в уравнении температуры

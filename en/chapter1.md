@@ -35,13 +35,13 @@ BC treats the problem as **supervised learning**. Forget that this is sequential
 
 $$\pi_\theta = \arg\min_\theta \mathbb{E}_{(s,a) \sim \mathcal{D}} \left[ \mathcal{L}(\pi_\theta(s), a) \right]$$
 
-For **continuous actions** (motor torque, temperature setpoint, RPM):
+For **continuous actions** (motor torque, temperature setpoint, RPM), this is the mean squared error:
 
-$$\mathcal{L} = \| \pi_\theta(s) - a \|^2 \quad \text{(Mean Squared Error)}$$
+$$\mathcal{L} = \| \pi_\theta(s) - a \|^2$$
 
-For **discrete actions** (valve open/close, regime selection):
+For **discrete actions** (valve open/close, regime selection), it is the cross-entropy – the negative log-likelihood, so minimizing it is maximum likelihood:
 
-$$\mathcal{L} = -\log \pi_\theta(a \mid s) \quad \text{(Cross-Entropy / Maximum Likelihood)}$$
+$$\mathcal{L} = -\log \pi_\theta(a \mid s)$$
 
 That's it. Train a neural network. At inference time, observe state $s$, output action $a = \pi_\theta(s)$.
 
