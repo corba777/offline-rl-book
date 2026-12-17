@@ -141,7 +141,7 @@
 <span class="sd">        s'_pred ~ N(s + mean(s,a), exp(log_var(s,a)))</span>
 
 <span class="sd">    Residual prediction is critical for stability – the identity baseline</span>
-<span class="sd">    makes it easier to learn small corrections.</span>
+<span class="sd">    ("nothing changes", s' = s) makes it easier to learn small corrections.</span>
 
 <span class="sd">    Trained with NLL – not MSE – so the network also estimates the variance of its prediction.</span>
 <span class="sd">    """</span>

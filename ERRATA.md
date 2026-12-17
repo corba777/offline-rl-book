@@ -365,6 +365,18 @@ Body (Safe Offline RL): "**Conservative Safety Critics** (Le Cleac'h et al., 202
 
 ---
 
+## ✅ AG. Audit of 1.1.10 – fallback evidence, importance-weight variance, terminology *(fixed)*
+
+**Was / Now (EN + RU):**
+- **Ch. 10.** "A fallback is safe only where it has been checked" → what is known about a fallback holds only for the conditions it was validated under, and passing tests on a finite set of states is evidence, not a safety guarantee.
+- **Ch. 12.** The variance of trajectory importance weights *can* grow exponentially in $H$ (when $\pi$ and $\pi_b$ differ at every step), not always; with a long horizon the credit of one decision becomes harder to isolate, unless the outcome hinges on that decision.
+- **Ch. 9.** "Policy ascent" → gradient ascent in $\theta$.
+- **Ch. 8.** The identity baseline of the residual dynamics model is spelled out ("nothing changes", $s' = s$); RU no longer says «тождественная базовая линия».
+- **Ch. 1.** EN: "A less labor-intensive variant is often a better fit for a plant"; RU: «система-советчик оператора» → «система поддержки решений оператора».
+- **Appendix B (RU).** «Среднее двух худших» → «Среднее двух худших из 20», as in EN.
+
+---
+
 ## ✅ Batch fix (review pass, 2026-06)
 
 | Item | Fix applied |

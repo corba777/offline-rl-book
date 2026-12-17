@@ -128,7 +128,7 @@ class ProbabilisticDynamicsNet(nn.Module):
         s'_pred ~ N(s + mean(s,a), exp(log_var(s,a)))
 
     Residual prediction is critical for stability – the identity baseline
-    makes it easier to learn small corrections.
+    ("nothing changes", s' = s) makes it easier to learn small corrections.
 
     Trained with NLL – not MSE – so the network also estimates the variance of its prediction.
     """

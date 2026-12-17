@@ -450,7 +450,7 @@ In practice the multiplier $\lambda_i$ is a price: it rises while its constraint
 
 Offline, $J(\pi)$ and $J_{C_i}(\pi)$ are estimated with critics $Q_R$ and $Q_{C_i}$ learned from the logs for the current policy, averaged over dataset states. Training alternates
 
-$$\theta \leftarrow \theta + \eta_\pi \nabla_\theta \hat{L} \qquad (\text{policy ascent})$$
+$$\theta \leftarrow \theta + \eta_\pi \nabla_\theta \hat{L} \qquad (\text{gradient ascent in } \theta)$$
 $$\lambda_i \leftarrow \max\!\bigl(0,\; \lambda_i + \eta_\lambda \cdot (\hat{J}_{C_i} - d_i)\bigr) \qquad (\text{ascent on } \lambda_i)$$
 
 so $\lambda_i$ grows while the estimated cost exceeds its budget, and violating the constraint becomes more expensive.
