@@ -320,7 +320,7 @@ At $\tau = 0.7$ (IQL default): estimate lies between the mean and the maximum �
         <span class="n">info</span><span class="p">[</span><span class="s1">'q_loss'</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">q_info1</span><span class="p">[</span><span class="s1">'q_loss'</span><span class="p">]</span> <span class="o">+</span> <span class="n">q_info2</span><span class="p">[</span><span class="s1">'q_loss'</span><span class="p">])</span> <span class="o">/</span> <span class="mi">2</span>
 
         <span class="c1"># ── 3. Policy update (advantage-weighted regression) ──────────────</span>
-        <span class="c1"># pi(s) ← argmin_a exp(beta * A(s,a)) * ||pi(s) - a||^2 over dataset</span>
+        <span class="c1"># pi ← argmin_pi E_D[ exp(beta * A(s,a)) * ||pi(s) - a||^2 ]</span>
         <span class="n">pi_loss</span><span class="p">,</span> <span class="n">pi_info</span> <span class="o">=</span> <span class="n">iql_policy_loss</span><span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">V</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">beta</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">pi_opt</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">()</span>
@@ -419,6 +419,28 @@ True Q values: [-0.8, -0.3, 0.1, 0.4, 0.9]   (mean 0.06, median 0.10)
 <li>Large $\beta$ can cause the policy to overfit to a handful of transitions</li>
 </ul>
 <p><strong>Rule of thumb</strong>: if the dataset is high-quality and dense, use higher $\tau$ and $\beta$. If the dataset is noisy or sparse, use lower values.</p>
+<hr />
+<h2>Running the Comparison</h2>
+<div class="codehilite"><pre><span></span><code>python<span class="w"> </span>code/iql.py<span class="w">            </span><span class="c1"># full run: 400 episodes, 100 epochs</span>
+python<span class="w"> </span>code/iql.py<span class="w"> </span>--quick<span class="w">    </span><span class="c1"># smoke test</span>
+</code></pre></div>
+
+<p>The script first prints the expectile example from the previous section, then trains BC and two IQL configurations on data from the noisy PID controller and evaluates each on 20 episodes. The final table from one run:</p>
+<div class="codehilite"><pre><span></span><code>============================================================
+Method                             Reward     T err     f err
+------------------------------------------------------------
+Clean PID (oracle)              -2.39±0.40         –         –
+Noisy PID (behavior data)       -6.61±0.51         –         –
+BC                              -2.38±0.40    0.0530    0.0255
+IQL (τ=0.7, β=3.0)              -1.90±0.28    0.0361    0.0250
+IQL (τ=0.9, β=5.0)              -1.89±0.27    0.0351    0.0248
+============================================================
+
+IQL vs BC: +0.48 reward
+</code></pre></div>
+
+<p>Network initialization is not seeded, so the last digits change from run to run; the ordering of the methods does not.</p>
+<p>Here is how to read it. BC matches the clean PID almost exactly: the noise in the data has zero mean, and MSE regression averages it out – cloning recovers the controller behind the data, strengths and weaknesses included. IQL goes further and beats the PID itself, without querying a single action outside the data. The behavior policy's noise occasionally produced good actions; advantage weighting singles those out, and the temperature error drops by about a third. The "oracle" label on the clean PID only means "the same controller without noise", not the optimal policy. The difference between $\tau = 0.7$ and $\tau = 0.9$ is smaller than the spread between episodes: on a dense dataset with a single source of noise, the choice of $\tau$ hardly matters.</p>
 <hr />
 <h2>Practical Tips</h2>
 <p><strong>IQL is sensitive to reward normalization.</strong> Normalize rewards to zero mean or $[0, 1]$ range. The advantage $A = Q - V$ is computed on the same scale as rewards, and the <code>exp(beta * A)</code> in the policy loss explodes if $A$ is large.</p>

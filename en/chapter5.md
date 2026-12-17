@@ -328,7 +328,7 @@ All three losses in sequence:
         info['q_loss'] = (q_info1['q_loss'] + q_info2['q_loss']) / 2
 
         # ── 3. Policy update (advantage-weighted regression) ──────────────
-        # pi(s) ← argmin_a exp(beta * A(s,a)) * ||pi(s) - a||^2 over dataset
+        # pi ← argmin_pi E_D[ exp(beta * A(s,a)) * ||pi(s) - a||^2 ]
         pi_loss, pi_info = iql_policy_loss(
             self.policy, self.Q1, self.Q2, self.V, s, a, self.beta)
         self.pi_opt.zero_grad()
@@ -404,6 +404,35 @@ The fundamental difference: CQL is **active** about pessimism – it explicitly 
 - Large $\beta$ can cause the policy to overfit to a handful of transitions
 
 **Rule of thumb**: if the dataset is high-quality and dense, use higher $\tau$ and $\beta$. If the dataset is noisy or sparse, use lower values.
+
+---
+
+## Running the Comparison
+
+```bash
+python code/iql.py            # full run: 400 episodes, 100 epochs
+python code/iql.py --quick    # smoke test
+```
+
+The script first prints the expectile example from the previous section, then trains BC and two IQL configurations on data from the noisy PID controller and evaluates each on 20 episodes. The final table from one run:
+
+```
+============================================================
+Method                             Reward     T err     f err
+------------------------------------------------------------
+Clean PID (oracle)              -2.39±0.40         –         –
+Noisy PID (behavior data)       -6.61±0.51         –         –
+BC                              -2.38±0.40    0.0530    0.0255
+IQL (τ=0.7, β=3.0)              -1.90±0.28    0.0361    0.0250
+IQL (τ=0.9, β=5.0)              -1.89±0.27    0.0351    0.0248
+============================================================
+
+IQL vs BC: +0.48 reward
+```
+
+Network initialization is not seeded, so the last digits change from run to run; the ordering of the methods does not.
+
+Here is how to read it. BC matches the clean PID almost exactly: the noise in the data has zero mean, and MSE regression averages it out – cloning recovers the controller behind the data, strengths and weaknesses included. IQL goes further and beats the PID itself, without querying a single action outside the data. The behavior policy's noise occasionally produced good actions; advantage weighting singles those out, and the temperature error drops by about a third. The "oracle" label on the clean PID only means "the same controller without noise", not the optimal policy. The difference between $\tau = 0.7$ and $\tau = 0.9$ is smaller than the spread between episodes: on a dense dataset with a single source of noise, the choice of $\tau$ hardly matters.
 
 ---
 

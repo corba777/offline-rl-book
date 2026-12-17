@@ -418,7 +418,7 @@ class IQLAgent:
         info['q_loss'] = (q_info1['q_loss'] + q_info2['q_loss']) / 2
 
         # ── 3. Policy update (advantage-weighted regression) ──────────────
-        # pi(s) ← argmin_a exp(beta * A(s,a)) * ||pi(s) - a||^2 over dataset
+        # pi ← argmin_pi E_D[ exp(beta * A(s,a)) * ||pi(s) - a||^2 ]
         pi_loss, pi_info = iql_policy_loss(
             self.policy, self.Q1, self.Q2, self.V, s, a, self.beta,
             weighting=self.weighting)

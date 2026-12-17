@@ -168,6 +168,23 @@ class StochasticBCPolicy(nn.Module):
         mean, log_std = self.forward(state)
         a = mean if deterministic else torch.distributions.Normal(mean, log_std.exp()).sample()
         return a.clamp(low, high)
+
+
+def train_stochastic_bc(states, actions, state_dim, action_dim, n_epochs=100):
+    policy = StochasticBCPolicy(state_dim, action_dim)
+    optimizer = optim.Adam(policy.parameters(), lr=3e-4)
+    dataset = TensorDataset(states, actions)
+    loader = DataLoader(dataset, batch_size=256, shuffle=True)
+
+    for epoch in range(n_epochs):
+        for s_batch, a_batch in loader:
+            # Отрицательное log-правдоподобие
+            loss = -policy.log_prob(s_batch, a_batch).mean()
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+
+    return policy
 ```
 
 Ни одна из сетей не ограничивает свой выход: линейная голова или гауссиана без сжатия могут вернуть действие за пределами диапазона исполнительного механизма. Поэтому обе политики обрезают действия в `act()`, как и `behavioral_cloning.py`; альтернатива – гауссиана со сжатием через tanh и поправкой к log-плотности на замену переменных, как в агентах на основе SAC в следующих главах.

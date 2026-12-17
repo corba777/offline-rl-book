@@ -427,7 +427,7 @@ It normalizes Q-values and constrains the policy output to stay close to dataset
 | Theoretical guarantee | Yes (lower bound) | No |
 | Hyperparameters | $\alpha$ | $\lambda$ |
 | Implementation complexity | Medium | Low |
-| Performance on noisy data | Better | More sensitive |
+| On noisy data | Does not copy actions directly | The BC term pulls the policy toward noisy actions; $\lambda$ has to offset it |
 
 TD3+BC is a good starting point for deterministic policies. CQL is more principled and generally stronger on complex tasks.
 

@@ -132,6 +132,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">copy</span><span class="w"> </span><span class="kn">import</span> <span class="n">deepcopy</span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">QNetwork</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Q-сеть; в CQL их две (double-Q)."""</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">,</span> <span class="n">hidden_dim</span><span class="o">=</span><span class="mi">256</span><span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">net</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Sequential</span><span class="p">(</span>
@@ -144,6 +145,7 @@
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">GaussianPolicy</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Стохастический актор с трюком репараметризации."""</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">,</span> <span class="n">hidden_dim</span><span class="o">=</span><span class="mi">256</span><span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">trunk</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Sequential</span><span class="p">(</span>
@@ -153,22 +155,34 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">mean_head</span>    <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">hidden_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">log_std_head</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">hidden_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">sample</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">):</span>
-        <span class="n">h</span>       <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">trunk</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">):</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">trunk</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
         <span class="n">mean</span>    <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">mean_head</span><span class="p">(</span><span class="n">h</span><span class="p">)</span>
         <span class="n">log_std</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_std_head</span><span class="p">(</span><span class="n">h</span><span class="p">)</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="o">-</span><span class="mi">4</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
-        <span class="n">std</span>     <span class="o">=</span> <span class="n">log_std</span><span class="o">.</span><span class="n">exp</span><span class="p">()</span>
-        <span class="n">eps</span>     <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">randn_like</span><span class="p">(</span><span class="n">mean</span><span class="p">)</span>
-        <span class="n">raw</span>     <span class="o">=</span> <span class="n">mean</span> <span class="o">+</span> <span class="n">std</span> <span class="o">*</span> <span class="n">eps</span>
-        <span class="n">action</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tanh</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">mean</span><span class="p">,</span> <span class="n">log_std</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">sample</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Сэмпл действия с репараметризацией; возвращает (action, log_prob)."""</span>
+        <span class="n">mean</span><span class="p">,</span> <span class="n">log_std</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">forward</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
+        <span class="n">std</span>  <span class="o">=</span> <span class="n">log_std</span><span class="o">.</span><span class="n">exp</span><span class="p">()</span>
+        <span class="n">eps</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">randn_like</span><span class="p">(</span><span class="n">mean</span><span class="p">)</span>
+        <span class="n">raw</span>  <span class="o">=</span> <span class="n">mean</span> <span class="o">+</span> <span class="n">std</span> <span class="o">*</span> <span class="n">eps</span>                        <span class="c1"># репараметризация</span>
+        <span class="n">action</span>   <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tanh</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>                    <span class="c1"># сжатие в [-1, 1]</span>
         <span class="n">log_prob</span> <span class="o">=</span> <span class="p">(</span>
             <span class="n">torch</span><span class="o">.</span><span class="n">distributions</span><span class="o">.</span><span class="n">Normal</span><span class="p">(</span><span class="n">mean</span><span class="p">,</span> <span class="n">std</span><span class="p">)</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
-            <span class="o">-</span> <span class="n">torch</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">action</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span> <span class="o">+</span> <span class="mf">1e-6</span><span class="p">)</span>
+            <span class="o">-</span> <span class="n">torch</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">action</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span> <span class="o">+</span> <span class="mf">1e-6</span><span class="p">)</span>    <span class="c1"># поправка на tanh</span>
         <span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">action</span><span class="p">,</span> <span class="n">log_prob</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">act</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">deterministic</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="n">mean</span><span class="p">,</span> <span class="n">log_std</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">forward</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">deterministic</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">tanh</span><span class="p">(</span><span class="n">mean</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">state</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
 </code></pre></div>
 
 <h3>Функция потерь CQL</h3>
+<p>Это ядро метода: стандартная TD-потеря плюс штраф CQL.</p>
 <div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">importance_sampled_logsumexp</span><span class="p">(</span><span class="n">q_rand</span><span class="p">,</span> <span class="n">q_pi</span><span class="p">,</span> <span class="n">log_pi</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Оценка Монте-Карло для log ∫ exp Q(s,a) da на [-1, 1]^d (Kumar et al., прил. F):</span>
@@ -217,7 +231,90 @@
                   <span class="s1">'q_data'</span><span class="p">:</span> <span class="n">q_data</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span> <span class="s1">'q_ood'</span><span class="p">:</span> <span class="n">lse</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()}</span>
 </code></pre></div>
 
-<h3>Автоматическая настройка alpha</h3>
+<h3>Цикл обучения</h3>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">torch.optim</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">optim</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CQLAgent</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">,</span> <span class="n">alpha_cql</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">alpha_ent</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
+                 <span class="n">gamma</span><span class="o">=</span><span class="mf">0.99</span><span class="p">,</span> <span class="n">tau</span><span class="o">=</span><span class="mf">0.005</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cpu'</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">device</span> <span class="o">=</span> <span class="n">device</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">alpha_cql</span> <span class="o">=</span> <span class="n">alpha_cql</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">alpha_ent</span> <span class="o">=</span> <span class="n">alpha_ent</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">gamma</span> <span class="o">=</span> <span class="n">gamma</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">tau</span> <span class="o">=</span> <span class="n">tau</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">Q1</span> <span class="o">=</span> <span class="n">QNetwork</span><span class="p">(</span><span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">Q2</span> <span class="o">=</span> <span class="n">QNetwork</span><span class="p">(</span><span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">Q1_tgt</span> <span class="o">=</span> <span class="n">deepcopy</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Q1</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">Q2_tgt</span> <span class="o">=</span> <span class="n">deepcopy</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Q2</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">policy</span> <span class="o">=</span> <span class="n">GaussianPolicy</span><span class="p">(</span><span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">q_opt</span>  <span class="o">=</span> <span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">(</span>
+            <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Q1</span><span class="o">.</span><span class="n">parameters</span><span class="p">())</span> <span class="o">+</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Q2</span><span class="o">.</span><span class="n">parameters</span><span class="p">()),</span> <span class="n">lr</span><span class="o">=</span><span class="mf">3e-4</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">pi_opt</span> <span class="o">=</span> <span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="o">.</span><span class="n">parameters</span><span class="p">(),</span> <span class="n">lr</span><span class="o">=</span><span class="mf">3e-4</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch</span><span class="p">):</span>
+        <span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">s2</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">batch</span><span class="p">]</span>
+
+        <span class="n">l1</span><span class="p">,</span> <span class="n">i1</span> <span class="o">=</span> <span class="n">compute_cql_loss</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Q1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q1_tgt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q2_tgt</span><span class="p">,</span>
+                                  <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">s2</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span>
+                                  <span class="bp">self</span><span class="o">.</span><span class="n">alpha_cql</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha_ent</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">gamma</span><span class="p">)</span>
+        <span class="n">l2</span><span class="p">,</span> <span class="n">i2</span> <span class="o">=</span> <span class="n">compute_cql_loss</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Q2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q2_tgt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q1_tgt</span><span class="p">,</span>
+                                  <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">s2</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span>
+                                  <span class="bp">self</span><span class="o">.</span><span class="n">alpha_cql</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha_ent</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">gamma</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">q_opt</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">()</span>
+        <span class="p">(</span><span class="n">l1</span> <span class="o">+</span> <span class="n">l2</span><span class="p">)</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
+        <span class="n">nn</span><span class="o">.</span><span class="n">utils</span><span class="o">.</span><span class="n">clip_grad_norm_</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Q1</span><span class="o">.</span><span class="n">parameters</span><span class="p">())</span> <span class="o">+</span>
+                                 <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Q2</span><span class="o">.</span><span class="n">parameters</span><span class="p">()),</span> <span class="mf">1.0</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">q_opt</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+
+        <span class="n">a_pi</span><span class="p">,</span> <span class="n">lp</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">s</span><span class="p">)</span>
+        <span class="n">q_pi</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Q1</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a_pi</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q2</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a_pi</span><span class="p">))</span>
+        <span class="n">lpi</span>  <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">alpha_ent</span> <span class="o">*</span> <span class="n">lp</span> <span class="o">-</span> <span class="n">q_pi</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">pi_opt</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">();</span> <span class="n">lpi</span><span class="o">.</span><span class="n">backward</span><span class="p">();</span> <span class="bp">self</span><span class="o">.</span><span class="n">pi_opt</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+
+        <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">pt</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Q1</span><span class="o">.</span><span class="n">parameters</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q1_tgt</span><span class="o">.</span><span class="n">parameters</span><span class="p">()):</span>
+            <span class="n">pt</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">tau</span><span class="p">)</span><span class="o">.</span><span class="n">add_</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tau</span> <span class="o">*</span> <span class="n">p</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">pt</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Q2</span><span class="o">.</span><span class="n">parameters</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q2_tgt</span><span class="o">.</span><span class="n">parameters</span><span class="p">()):</span>
+            <span class="n">pt</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">tau</span><span class="p">)</span><span class="o">.</span><span class="n">add_</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tau</span> <span class="o">*</span> <span class="n">p</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="p">{</span><span class="s1">'td_loss'</span><span class="p">:</span> <span class="p">(</span><span class="n">i1</span><span class="p">[</span><span class="s1">'td_loss'</span><span class="p">]</span><span class="o">+</span><span class="n">i2</span><span class="p">[</span><span class="s1">'td_loss'</span><span class="p">])</span><span class="o">/</span><span class="mi">2</span><span class="p">,</span>
+                <span class="s1">'cql_penalty'</span><span class="p">:</span> <span class="p">(</span><span class="n">i1</span><span class="p">[</span><span class="s1">'cql_penalty'</span><span class="p">]</span><span class="o">+</span><span class="n">i2</span><span class="p">[</span><span class="s1">'cql_penalty'</span><span class="p">])</span><span class="o">/</span><span class="mi">2</span><span class="p">,</span>
+                <span class="s1">'policy_loss'</span><span class="p">:</span> <span class="n">lpi</span><span class="o">.</span><span class="n">item</span><span class="p">()}</span>
+</code></pre></div>
+
+<hr />
+<h2>Гиперпараметр α</h2>
+<p>$\alpha$ – важнейший гиперпараметр CQL. Он управляет компромиссом между консерватизмом и производительностью:</p>
+<table>
+<thead>
+<tr>
+<th>$\alpha$</th>
+<th>Поведение</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\alpha = 0$</td>
+<td>Стандартный SAC – нет консерватизма, эксплуатация OOD</td>
+</tr>
+<tr>
+<td>$\alpha$ мало (0.1–1.0)</td>
+<td>Мягкий консерватизм – допускает некоторое улучшение политики</td>
+</tr>
+<tr>
+<td>$\alpha$ велико (5–10)</td>
+<td>Сильный консерватизм – политика близка к $\pi_\beta$</td>
+</tr>
+<tr>
+<td>$\alpha \to \infty$</td>
+<td>Эквивалентно поведенческому клонированию</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Автоматическая настройка $\alpha$.</strong> CQL может подбирать $\alpha$ сам, через лагранжиан. Мы хотим, чтобы штраф CQL не превышал целевого порога $\tau$:</p>
+<p><div class="math-display">$$\min_\theta \max_{\alpha \geq 0} \; \mathcal{L}_{TD}(\theta) + \alpha \left( \mathcal{R}_{CQL}(\theta) - \tau \right)$$</div></p>
+<p>Это задача оптимизации с ограничением: минимизировать ошибку Беллмана, удерживая штраф CQL ниже $\tau$. На практике:</p>
 <div class="codehilite"><pre><span></span><code><span class="c1"># Настройка alpha через двойственный градиентный спуск</span>
 <span class="n">log_alpha_cql</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">requires_grad</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span>
 <span class="n">alpha_opt</span>     <span class="o">=</span> <span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">([</span><span class="n">log_alpha_cql</span><span class="p">],</span> <span class="n">lr</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">)</span>
@@ -253,33 +350,6 @@
 </code></pre></div>
 
 <p>Фиксированное <code>0.1</code> работает для задачи управления тепловым процессом, но для других сред может потребоваться корректировка. При неопределённости рекомендуется автонастройка.</p>
-<p>$\alpha$ – важнейший гиперпараметр CQL. Он управляет компромиссом между консерватизмом и производительностью:</p>
-<table>
-<thead>
-<tr>
-<th>$\alpha$</th>
-<th>Поведение</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>$\alpha = 0$</td>
-<td>Стандартный SAC – нет консерватизма, эксплуатация OOD</td>
-</tr>
-<tr>
-<td>$\alpha$ мало (0.1–1.0)</td>
-<td>Мягкий консерватизм – допускает некоторое улучшение политики</td>
-</tr>
-<tr>
-<td>$\alpha$ велико (5–10)</td>
-<td>Сильный консерватизм – политика близка к $\pi_\beta$</td>
-</tr>
-<tr>
-<td>$\alpha \to \infty$</td>
-<td>Эквивалентно поведенческому клонированию</td>
-</tr>
-</tbody>
-</table>
 <hr />
 <h2>Интуиция: ландшафт Q-функции</h2>
 <p>Представьте Q-функцию как ландшафт над пространством состояние-действие. Стандартное Q-обучение формирует этот ландшафт только через точки данных – между ними ландшафт не ограничен и стремится расти из-за оптимистичного обобщения.</p>
@@ -361,8 +431,8 @@
 </tr>
 <tr>
 <td>Промышленные логи с несколькими режимами</td>
-<td>1.0 + авто-$\alpha$</td>
-<td>Лагранжиан адаптируется к разным режимам</td>
+<td>1.0; авто-$\alpha$ – только если он стабилизируется</td>
+<td>Одно фиксированное $\alpha$ может не подойти всем режимам, но проверьте, что автонастройка действительно сходится</td>
 </tr>
 </tbody>
 </table>
@@ -370,9 +440,10 @@
 <p>Используйте <code>auto_alpha=True</code> если: (а) политика будет развёрнута в реальной системе и безопасность важнее производительности, или (б) датасет охватывает несколько режимов работы с разными масштабами наград. Выбирайте <code>target_cql</code> ($\tau$) по штрафу, наблюдаемому при фиксированном $\alpha$, как описано выше: $\alpha$ растёт, пока штраф выше $\tau$, и уменьшается, когда он опускается ниже, а стабилизироваться может только при $\tau$ внутри диапазона, который штраф реально проходит.</p>
 <p>Используйте фиксированный $\alpha$ если: проводите воспроизводимые офлайн-эксперименты, или уже нашли хорошее значение грид-поиском.</p>
 <hr />
-<h2>CQL vs TD3+BC</h2>
+<h2>CQL vs TD3+BC: сравнение</h2>
 <p>TD3+BC (Fujimoto &amp; Gu, 2021) – более простая альтернатива, добавляющая BC-член прямо в потерю политики:</p>
 <p><div class="math-display">$$\pi^* = \arg\max_\pi \mathbb{E}_{(s,a) \sim \mathcal{D}} \left[ \lambda Q(s, \pi(s)) - (\pi(s) - a)^2 \right]$$</div></p>
+<p>Он нормирует Q-значения и удерживает выход политики рядом с действиями датасета.</p>
 <table>
 <thead>
 <tr>
@@ -407,6 +478,11 @@
 <td>Средняя</td>
 <td>Низкая</td>
 </tr>
+<tr>
+<td>На шумных данных</td>
+<td>Действия напрямую не копирует</td>
+<td>BC-член тянет политику к шумным действиям; это должен уравновешивать $\lambda$</td>
+</tr>
 </tbody>
 </table>
 <p>TD3+BC – хорошая отправная точка для детерминированных политик. CQL более строго обоснован и обычно сильнее на сложных задачах.</p>
@@ -416,7 +492,7 @@
 <p><strong>Начинайте с $\alpha = 1.0$.</strong> Безопасное значение по умолчанию. Если политика слишком консервативна – уменьшайте. Если Q-значения расходятся – увеличивайте.</p>
 <p><strong>Используйте Double-Q.</strong> Всегда используйте две Q-сети и берите минимум. Это снижает переоценку независимо от CQL – два механизма дополняют друг друга.</p>
 <p><strong>Следите за CQL-штрафом.</strong> Логируйте разрыв между мягким максимумом по действиям и $Q$ на действиях датасета. Большой или растущий разрыв значит, что некоторые действия вне данных всё ещё выглядят лучше данных, и $\alpha$, возможно, мало. Разрыв около нуля или ниже значит, что значения вне данных уже опущены под данные; дальнейший рост $\alpha$ в основном делает политику похожей на BC.</p>
-<p><strong>Совет для промышленных данных.</strong> Если датасет содержит несколько режимов работы (остановленный/медленный/быстрый), рассмотрите обучение отдельных агентов CQL для каждого режима или добавление режима как признака состояния.</p>
+<p><strong>Совет для промышленных данных.</strong> Если датасет содержит несколько режимов работы (остановленный/медленный/быстрый), рассмотрите обучение отдельных агентов CQL для каждого режима или добавление режима как признака состояния. Один агент CQL, усредняющий по режимам, будет консервативен во всех и может проигрывать в каждом.</p>
 <hr />
 <h2>Ограничения</h2>
 <p><strong>Требует разметки наград.</strong> В отличие от BC, CQL нужны кортежи $(s, a, r, s')$. Если датасет содержит только $(s, a, s')$ – необходимо определить функцию вознаграждения.</p>
@@ -453,16 +529,20 @@
 <td>Ключевой гиперпараметр</td>
 <td>$\alpha$ (сила консерватизма)</td>
 </tr>
+<tr>
+<td>Сложность реализации</td>
+<td>Средняя</td>
+</tr>
 </tbody>
 </table>
 <p>CQL закрывает разрыв между поведенческим клонированием и полным offline RL. Он использует информацию о награде для улучшения над поведенческой политикой, а пессимизм относительно OOD-действий предотвращает катастрофические отказы стандартного Q-обучения.</p>
-<p>Остающееся ограничение: CQL является <strong>безмодельным</strong>. Глава 5 (IQL) уточняет идею пессимизма по значениям. Глава 8 (MOPO) показывает, как обучение модели мира позволяет генерировать синтетические данные – расширяя эффективный датасет за пределы собранного.</p>
+<p>Остающееся ограничение: CQL является <strong>безмодельным</strong>. Он учится на данных как они есть, без модели того, как система переходит из состояния в состояние. Глава 5 (IQL) уточняет идею пессимизма по значениям. Глава 8 (MOPO) показывает, как обучение модели мира позволяет генерировать синтетические данные – расширяя эффективный датасет за пределы собранного.</p>
 <hr />
 <h2>Литература</h2>
 <ul>
 <li>Kumar, A., Zhou, A., Tucker, G., &amp; Levine, S. (2020). <em>Conservative Q-Learning for Offline Reinforcement Learning.</em> NeurIPS. <a href="https://arxiv.org/abs/2006.04779">arXiv:2006.04779</a>.</li>
-<li>Fujimoto, S., &amp; Gu, S. (2021). <em>A Minimalist Approach to Offline RL (TD3+BC).</em> NeurIPS. <a href="https://arxiv.org/abs/2106.06860">arXiv:2106.06860</a>.</li>
-<li>Haarnoja, T., Zhou, A., Abbeel, P., &amp; Levine, S. (2018). <em>Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor.</em> ICML. <a href="https://arxiv.org/abs/1801.01290">arXiv:1801.01290</a>.</li>
+<li>Fujimoto, S., &amp; Gu, S. (2021). <em>A Minimalist Approach to Offline Reinforcement Learning (TD3+BC).</em> NeurIPS. <a href="https://arxiv.org/abs/2106.06860">arXiv:2106.06860</a>.</li>
+<li>Haarnoja, T., Zhou, A., Abbeel, P., &amp; Levine, S. (2018). <em>Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor.</em> ICML. <a href="https://arxiv.org/abs/1801.01290">arXiv:1801.01290</a>. <em>(SAC – основа CQL)</em></li>
 <li>Levine, S. et al. (2020). <em>Offline Reinforcement Learning: Tutorial, Review, and Perspectives.</em> <a href="https://arxiv.org/abs/2005.01643">arXiv:2005.01643</a>.</li>
 </ul></main>
 <nav class="chapter-nav">

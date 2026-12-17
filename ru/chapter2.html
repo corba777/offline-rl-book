@@ -120,6 +120,7 @@
 </blockquote>
 <div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nn</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">QNetwork</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="mi">128</span><span class="p">):</span>
@@ -151,6 +152,21 @@
     <span class="n">gap</span> <span class="o">=</span> <span class="p">(</span><span class="n">q_all</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">-</span> <span class="n">q_in_dist</span><span class="o">.</span><span class="n">max</span><span class="p">())</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Разрыв max Q (OOD − ID)  : </span><span class="si">{</span><span class="n">gap</span><span class="si">:</span><span class="s2">+.3f</span><span class="si">}</span><span class="s2">  (положительный ⇒ переоценка OOD)"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">gap</span>
+</code></pre></div>
+
+<p>Запуск:</p>
+<div class="codehilite"><pre><span></span><code><span class="c1"># Датасет: действия ограничены диапазоном [-0.5, 0.5]</span>
+<span class="n">dataset</span> <span class="o">=</span> <span class="n">build_dataset</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="mi">10_000</span><span class="p">)</span>
+
+<span class="c1"># Обучаем Q-сеть обычным TD – max_{a'} ищет по ВСЕМУ пространству [-2, 2]</span>
+<span class="n">Q</span> <span class="o">=</span> <span class="n">train_q_network</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">epochs</span><span class="o">=</span><span class="mi">3000</span><span class="p">)</span>
+
+<span class="c1"># Сравниваем Q-значения в типичном состоянии</span>
+<span class="n">eval_state</span>      <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">STATE_DIM</span><span class="p">)</span>
+<span class="n">in_dist_actions</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">2_000</span><span class="p">,</span> <span class="n">ACTION_DIM</span><span class="p">)</span> <span class="o">*</span> <span class="mf">0.2</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span>
+<span class="n">all_actions</span>     <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">rand</span><span class="p">(</span><span class="mi">2_000</span><span class="p">,</span> <span class="n">ACTION_DIM</span><span class="p">)</span> <span class="o">*</span> <span class="mi">4</span> <span class="o">-</span> <span class="mi">2</span>   <span class="c1"># весь диапазон</span>
+
+<span class="n">gap</span> <span class="o">=</span> <span class="n">measure_ood_overestimation</span><span class="p">(</span><span class="n">Q</span><span class="p">,</span> <span class="n">in_dist_actions</span><span class="p">,</span> <span class="n">all_actions</span><span class="p">,</span> <span class="n">eval_state</span><span class="p">)</span>
 </code></pre></div>
 
 <p>Результат после 3000 TD-шагов vanilla Q-learning на датасете с действиями в <code>[-0.5, 0.5]</code> при пространстве действий <code>[-2, 2]</code>:</p>

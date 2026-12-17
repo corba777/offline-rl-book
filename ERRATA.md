@@ -330,6 +330,14 @@ Body (Safe Offline RL): "**Conservative Safety Critics** (Le Cleac'h et al., 202
 
 ---
 
+## ✅ AD. Ch. 1–5, 8, 11 – EN and RU drifted apart *(fixed)*
+
+**Was:** after separate edits the two editions no longer carried the same material, and some of the gaps hid errors. RU Ch. 8's MOReL rollout snippet did not advance the state of non-terminated rollouts; RU Ch. 4's "typical α" table still recommended automatic tuning as a default; EN Ch. 4 claimed TD3+BC is "more sensitive" and CQL "better" on noisy data without saying why; the Ch. 5 comment on the AWR step wrote $\arg\min_a$ where the minimization is over the policy; RU Ch. 5 showed an IQL-vs-BC results table whose numbers did not come from a run of `iql.py`.
+
+**Now (EN + RU):** the fuller version of each passage is in both languages. RU gained the full CQL training loop, the α section with auto-tuning, the MOPO mixed-data training section, the corrected MOReL rollout, the stochastic-BC training loop (Ch. 1) and the extrapolation-error driver code (Ch. 2). EN gained the selection-bias argument for why the training Q-network cannot be its own evaluator, the OPE deployment rule (Ch. 3), the reading of DR as DM plus weighted TD residuals, and the Ch. 11 note that SHAP is a transparency layer, not a substitute for evaluation. The TD3+BC noisy-data row now states the mechanism (the BC term pulls toward noisy actions). The Ch. 5 comparison section shows the actual output of `iql.py` in both editions.
+
+---
+
 ## ✅ Batch fix (review pass, 2026-06)
 
 | Item | Fix applied |

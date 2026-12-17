@@ -130,6 +130,7 @@ import torch.nn.functional as F
 from copy import deepcopy
 
 class QNetwork(nn.Module):
+    """Q-сеть; в CQL их две (double-Q)."""
     def __init__(self, state_dim, action_dim, hidden_dim=256):
         super().__init__()
         self.net = nn.Sequential(
@@ -142,6 +143,7 @@ class QNetwork(nn.Module):
 
 
 class GaussianPolicy(nn.Module):
+    """Стохастический актор с трюком репараметризации."""
     def __init__(self, state_dim, action_dim, hidden_dim=256):
         super().__init__()
         self.trunk = nn.Sequential(
@@ -151,22 +153,35 @@ class GaussianPolicy(nn.Module):
         self.mean_head    = nn.Linear(hidden_dim, action_dim)
         self.log_std_head = nn.Linear(hidden_dim, action_dim)
 
-    def sample(self, state):
-        h       = self.trunk(state)
+    def forward(self, state):
+        h = self.trunk(state)
         mean    = self.mean_head(h)
         log_std = self.log_std_head(h).clamp(-4, 2)
-        std     = log_std.exp()
-        eps     = torch.randn_like(mean)
-        raw     = mean + std * eps
-        action  = torch.tanh(raw)
+        return mean, log_std
+
+    def sample(self, state):
+        """Сэмпл действия с репараметризацией; возвращает (action, log_prob)."""
+        mean, log_std = self.forward(state)
+        std  = log_std.exp()
+        eps  = torch.randn_like(mean)
+        raw  = mean + std * eps                        # репараметризация
+        action   = torch.tanh(raw)                    # сжатие в [-1, 1]
         log_prob = (
             torch.distributions.Normal(mean, std).log_prob(raw)
-            - torch.log(1 - action.pow(2) + 1e-6)
+            - torch.log(1 - action.pow(2) + 1e-6)    # поправка на tanh
         ).sum(-1)
         return action, log_prob
+
+    def act(self, state, deterministic=False):
+        mean, log_std = self.forward(state)
+        if deterministic:
+            return torch.tanh(mean)
+        return self.sample(state)[0]
 ```
 
 ### Функция потерь CQL
+
+Это ядро метода: стандартная TD-потеря плюс штраф CQL.
 
 ```python
 def importance_sampled_logsumexp(q_rand, q_pi, log_pi, action_dim):
@@ -217,7 +232,78 @@ def compute_cql_loss(Q, Q_tgt, Q_other_tgt, policy,
                   'q_data': q_data.mean().item(), 'q_ood': lse.mean().item()}
 ```
 
-### Автоматическая настройка alpha
+### Цикл обучения
+
+```python
+import torch.optim as optim
+
+class CQLAgent:
+    def __init__(self, state_dim, action_dim, alpha_cql=1.0, alpha_ent=0.1,
+                 gamma=0.99, tau=0.005, device='cpu'):
+        self.device = device
+        self.alpha_cql = alpha_cql
+        self.alpha_ent = alpha_ent
+        self.gamma = gamma
+        self.tau = tau
+
+        self.Q1 = QNetwork(state_dim, action_dim).to(device)
+        self.Q2 = QNetwork(state_dim, action_dim).to(device)
+        self.Q1_tgt = deepcopy(self.Q1)
+        self.Q2_tgt = deepcopy(self.Q2)
+        self.policy = GaussianPolicy(state_dim, action_dim).to(device)
+
+        self.q_opt  = optim.Adam(
+            list(self.Q1.parameters()) + list(self.Q2.parameters()), lr=3e-4)
+        self.pi_opt = optim.Adam(self.policy.parameters(), lr=3e-4)
+
+    def update(self, batch):
+        s, a, r, s2, d = [x.to(self.device) for x in batch]
+
+        l1, i1 = compute_cql_loss(self.Q1, self.Q1_tgt, self.Q2_tgt,
+                                  self.policy, s, a, r, s2, d,
+                                  self.alpha_cql, self.alpha_ent, self.gamma)
+        l2, i2 = compute_cql_loss(self.Q2, self.Q2_tgt, self.Q1_tgt,
+                                  self.policy, s, a, r, s2, d,
+                                  self.alpha_cql, self.alpha_ent, self.gamma)
+        self.q_opt.zero_grad()
+        (l1 + l2).backward()
+        nn.utils.clip_grad_norm_(list(self.Q1.parameters()) +
+                                 list(self.Q2.parameters()), 1.0)
+        self.q_opt.step()
+
+        a_pi, lp = self.policy.sample(s)
+        q_pi = torch.min(self.Q1(s, a_pi), self.Q2(s, a_pi))
+        lpi  = (self.alpha_ent * lp - q_pi).mean()
+        self.pi_opt.zero_grad(); lpi.backward(); self.pi_opt.step()
+
+        for p, pt in zip(self.Q1.parameters(), self.Q1_tgt.parameters()):
+            pt.data.mul_(1 - self.tau).add_(self.tau * p.data)
+        for p, pt in zip(self.Q2.parameters(), self.Q2_tgt.parameters()):
+            pt.data.mul_(1 - self.tau).add_(self.tau * p.data)
+
+        return {'td_loss': (i1['td_loss']+i2['td_loss'])/2,
+                'cql_penalty': (i1['cql_penalty']+i2['cql_penalty'])/2,
+                'policy_loss': lpi.item()}
+```
+
+---
+
+## Гиперпараметр α
+
+$\alpha$ – важнейший гиперпараметр CQL. Он управляет компромиссом между консерватизмом и производительностью:
+
+| $\alpha$ | Поведение |
+|---|---|
+| $\alpha = 0$ | Стандартный SAC – нет консерватизма, эксплуатация OOD |
+| $\alpha$ мало (0.1–1.0) | Мягкий консерватизм – допускает некоторое улучшение политики |
+| $\alpha$ велико (5–10) | Сильный консерватизм – политика близка к $\pi_\beta$ |
+| $\alpha \to \infty$ | Эквивалентно поведенческому клонированию |
+
+**Автоматическая настройка $\alpha$.** CQL может подбирать $\alpha$ сам, через лагранжиан. Мы хотим, чтобы штраф CQL не превышал целевого порога $\tau$:
+
+$$\min_\theta \max_{\alpha \geq 0} \; \mathcal{L}_{TD}(\theta) + \alpha \left( \mathcal{R}_{CQL}(\theta) - \tau \right)$$
+
+Это задача оптимизации с ограничением: минимизировать ошибку Беллмана, удерживая штраф CQL ниже $\tau$. На практике:
 
 ```python
 # Настройка alpha через двойственный градиентный спуск
@@ -260,15 +346,6 @@ ent_opt.step()
 ```
 
 Фиксированное `0.1` работает для задачи управления тепловым процессом, но для других сред может потребоваться корректировка. При неопределённости рекомендуется автонастройка.
-
-$\alpha$ – важнейший гиперпараметр CQL. Он управляет компромиссом между консерватизмом и производительностью:
-
-| $\alpha$ | Поведение |
-|---|---|
-| $\alpha = 0$ | Стандартный SAC – нет консерватизма, эксплуатация OOD |
-| $\alpha$ мало (0.1–1.0) | Мягкий консерватизм – допускает некоторое улучшение политики |
-| $\alpha$ велико (5–10) | Сильный консерватизм – политика близка к $\pi_\beta$ |
-| $\alpha \to \infty$ | Эквивалентно поведенческому клонированию |
 
 ---
 
@@ -324,7 +401,7 @@ for alpha in [0.1, 0.5, 1.0, 5.0, 10.0]:
 | Только экспертные (почти оптимальные) | 0.1 – 0.5 | Поведенческая политика хороша; сильный консерватизм вредит |
 | Смешанное качество (эксперт + случайный) | 1.0 – 2.0 | Безопасное значение по умолчанию |
 | Случайные / шумные операторские данные | 2.0 – 5.0 | Высокий шум → больше OOD-риска → больше консерватизма |
-| Промышленные логи с несколькими режимами | 1.0 + авто-$\alpha$ | Лагранжиан адаптируется к разным режимам |
+| Промышленные логи с несколькими режимами | 1.0; авто-$\alpha$ – только если он стабилизируется | Одно фиксированное $\alpha$ может не подойти всем режимам, но проверьте, что автонастройка действительно сходится |
 
 ### Когда использовать автонастройку
 
@@ -334,11 +411,13 @@ for alpha in [0.1, 0.5, 1.0, 5.0, 10.0]:
 
 ---
 
-## CQL vs TD3+BC
+## CQL vs TD3+BC: сравнение
 
 TD3+BC (Fujimoto & Gu, 2021) – более простая альтернатива, добавляющая BC-член прямо в потерю политики:
 
 $$\pi^* = \arg\max_\pi \mathbb{E}_{(s,a) \sim \mathcal{D}} \left[ \lambda Q(s, \pi(s)) - (\pi(s) - a)^2 \right]$$
+
+Он нормирует Q-значения и удерживает выход политики рядом с действиями датасета.
 
 | | CQL | TD3+BC |
 |---|---|---|
@@ -347,6 +426,7 @@ $$\pi^* = \arg\max_\pi \mathbb{E}_{(s,a) \sim \mathcal{D}} \left[ \lambda Q(s, \
 | Теоретическая гарантия | Да (нижняя оценка) | Нет |
 | Гиперпараметры | $\alpha$ | $\lambda$ |
 | Сложность реализации | Средняя | Низкая |
+| На шумных данных | Действия напрямую не копирует | BC-член тянет политику к шумным действиям; это должен уравновешивать $\lambda$ |
 
 TD3+BC – хорошая отправная точка для детерминированных политик. CQL более строго обоснован и обычно сильнее на сложных задачах.
 
@@ -362,7 +442,7 @@ TD3+BC – хорошая отправная точка для детермин�
 
 **Следите за CQL-штрафом.** Логируйте разрыв между мягким максимумом по действиям и $Q$ на действиях датасета. Большой или растущий разрыв значит, что некоторые действия вне данных всё ещё выглядят лучше данных, и $\alpha$, возможно, мало. Разрыв около нуля или ниже значит, что значения вне данных уже опущены под данные; дальнейший рост $\alpha$ в основном делает политику похожей на BC.
 
-**Совет для промышленных данных.** Если датасет содержит несколько режимов работы (остановленный/медленный/быстрый), рассмотрите обучение отдельных агентов CQL для каждого режима или добавление режима как признака состояния.
+**Совет для промышленных данных.** Если датасет содержит несколько режимов работы (остановленный/медленный/быстрый), рассмотрите обучение отдельных агентов CQL для каждого режима или добавление режима как признака состояния. Один агент CQL, усредняющий по режимам, будет консервативен во всех и может проигрывать в каждом.
 
 ---
 
@@ -387,16 +467,17 @@ TD3+BC – хорошая отправная точка для детермин�
 | Обработка OOD | Явная: Q-значения занижаются для OOD-действий |
 | Теоретическая гарантия | Нижняя оценка ценности политики в состояниях датасета (при предположениях статьи) |
 | Ключевой гиперпараметр | $\alpha$ (сила консерватизма) |
+| Сложность реализации | Средняя |
 
 CQL закрывает разрыв между поведенческим клонированием и полным offline RL. Он использует информацию о награде для улучшения над поведенческой политикой, а пессимизм относительно OOD-действий предотвращает катастрофические отказы стандартного Q-обучения.
 
-Остающееся ограничение: CQL является **безмодельным**. Глава 5 (IQL) уточняет идею пессимизма по значениям. Глава 8 (MOPO) показывает, как обучение модели мира позволяет генерировать синтетические данные – расширяя эффективный датасет за пределы собранного.
+Остающееся ограничение: CQL является **безмодельным**. Он учится на данных как они есть, без модели того, как система переходит из состояния в состояние. Глава 5 (IQL) уточняет идею пессимизма по значениям. Глава 8 (MOPO) показывает, как обучение модели мира позволяет генерировать синтетические данные – расширяя эффективный датасет за пределы собранного.
 
 ---
 
 ## Литература
 
 - Kumar, A., Zhou, A., Tucker, G., & Levine, S. (2020). *Conservative Q-Learning for Offline Reinforcement Learning.* NeurIPS. [arXiv:2006.04779](https://arxiv.org/abs/2006.04779).
-- Fujimoto, S., & Gu, S. (2021). *A Minimalist Approach to Offline RL (TD3+BC).* NeurIPS. [arXiv:2106.06860](https://arxiv.org/abs/2106.06860).
-- Haarnoja, T., Zhou, A., Abbeel, P., & Levine, S. (2018). *Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor.* ICML. [arXiv:1801.01290](https://arxiv.org/abs/1801.01290).
+- Fujimoto, S., & Gu, S. (2021). *A Minimalist Approach to Offline Reinforcement Learning (TD3+BC).* NeurIPS. [arXiv:2106.06860](https://arxiv.org/abs/2106.06860).
+- Haarnoja, T., Zhou, A., Abbeel, P., & Levine, S. (2018). *Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor.* ICML. [arXiv:1801.01290](https://arxiv.org/abs/1801.01290). *(SAC – основа CQL)*
 - Levine, S. et al. (2020). *Offline Reinforcement Learning: Tutorial, Review, and Perspectives.* [arXiv:2005.01643](https://arxiv.org/abs/2005.01643).

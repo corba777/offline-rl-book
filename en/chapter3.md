@@ -32,9 +32,14 @@ OPE is the sibling of offline RL: offline RL *learns* a policy from $\mathcal{D}
 
 ## Why Not Just Use the Learned Q-Function?
 
-Chapter 2 introduced $\hat{J}(\hat\pi) = \mathbb{E}\_{s\_0}[Q\_\theta(s\_0, \hat\pi(s\_0))]$ – the return *predicted* by the learned Q-function under the greedy policy – and showed that its error equals the Bellman error under the learned policy's own distribution. We argued that $\hat{J}$ can be wildly optimistic when $Q_\theta$ overestimates OOD actions. So **using the training Q-network as an evaluator** is biased and unreliable for the very policies we care about (policies that may choose OOD actions).
+Chapter 2 introduced $\hat{J}(\hat\pi) = \mathbb{E}\_{s\_0}[Q\_\theta(s\_0, \hat\pi(s\_0))]$ – the return *predicted* by the learned Q-function under the greedy policy – and showed that its error equals the Bellman error under the learned policy's own distribution. We saw that $\hat{J}$ can be wildly optimistic when $Q_\theta$ overestimates the value of **OOD** actions, those outside the support of the dataset.
 
-OPE provides **dedicated estimators** of $J(\pi)$ that do not assume the Q-function is correct. They use the dataset directly, with explicit treatment of the distribution shift between $\pi_\beta$ and $\pi$.
+Two related effects follow.
+
+- **Selection bias.** In offline RL the policy $\pi$ is chosen *by* $Q_\theta$ – through an argmax, a policy-improvement step or a conservative penalty. The same network then "evaluates" the policy it helped select. Its extrapolation errors on OOD actions are not random: they systematically work **in favor of** the candidate.
+- **OOD overestimation.** For $(s, a)$ pairs that barely appear in $\mathcal{D}$, $Q_\theta$ has too few TD targets to lean on. Overestimation on those actions inflates $\hat{J}(\pi)$ directly – precisely for the policies that choose them.
+
+**If the training Q-network is the only evaluator of $J(\pi)$, training and validation collapse into one.** OPE provides **separate** estimators of $J(\pi)$: they treat the distribution shift between $\pi_\beta$ and $\pi$ explicitly and do not assume that $Q_\theta$ is already correct.
 
 ---
 
@@ -105,7 +110,9 @@ Combines IS and DM. Its defining property, double robustness, holds under precis
 
 $$\hat{J}_{DR} = \frac{1}{n}\sum_{i=1}^n \left[ \hat{Q}(s_0^{(i)}, \pi(s_0^{(i)})) + \sum_{t=0}^{T_i-1} \gamma^t \rho_{0:t}^{(i)} \left( r_t^{(i)} + \gamma \hat{Q}(s_{t+1}^{(i)}, \pi(s_{t+1}^{(i)})) - \hat{Q}(s_t^{(i)}, a_t^{(i)}) \right) \right]$$
 
-where $\rho_{0:t} = \prod_{k=0}^{t} \pi(a_k \mid s_k) / \pi_\beta(a_k \mid s_k)$ is the importance weight up to step $t$ (with $\rho_{0:-1} = 1$), $T_i$ is the length of trajectory $i$, and $\hat{Q}(s_{T_i}, \cdot) = 0$ if the trajectory ends in a terminal state. Regrouped, each $\hat{V}(s_t)$ term carries the weight $\rho_{0:t-1}$ and each $\hat{Q}(s_t, a_t)$ term carries $\rho_{0:t}$; under $\pi_\beta$ the two cancel in expectation, which is what makes the corrections zero-mean when $\hat{Q} = Q^\pi$. This is the per-decision DR estimator of Jiang & Li (2016). The formula is written for a deterministic $\pi$. For a stochastic $\pi$, replace $\hat{Q}(s, \pi(s))$ by $\hat{V}(s) = \mathbb{E}_{a \sim \pi(\cdot \mid s)}[\hat{Q}(s, a)]$, both at $s_0$ and in the bootstrap term; plugging in a single sampled action adds variance, and plugging in the mean action is biased whenever $\hat{Q}$ is not linear in the action. The same applies to DM and FQE. If $\hat{Q} = Q^\pi$, the trailing terms have expectation zero. If $\pi_\beta = \pi$, the importance weights are 1, but DR does **not** reduce sample-wise to DM: the TD-residual correction terms remain. Under a correct value model those terms have zero expectation; with on-policy data they can telescope toward a Monte Carlo return-style estimate. DR thus interpolates between model-based evaluation and trajectory correction, rather than simply becoming DM. When both ingredients are only approximately right – the usual case – DR's bias behaves like the *product* of the weight error and the value-model error (exactly so in the one-step, contextual-bandit case), which is why it often beats both IS and DM. That is a tendency, not a guarantee: clipping or self-normalizing the weights, estimating $\pi_\beta$ from the same data, or fitting $\hat{Q}$ on the evaluation trajectories all reintroduce bias, and the guarantees concern expectations, not a finite sample. **Caveat:** on long horizons the cumulative weight $\rho_{0:t}$ can still explode or vanish as $t$ grows, so classical DR still suffers from high variance on long trajectories; variants such as **Marginalized IS** (state-marginal importance weights) are used to mitigate this.
+where $\rho_{0:t} = \prod_{k=0}^{t} \pi(a_k \mid s_k) / \pi_\beta(a_k \mid s_k)$ is the importance weight up to step $t$ (with $\rho_{0:-1} = 1$), $T_i$ is the length of trajectory $i$, and $\hat{Q}(s_{T_i}, \cdot) = 0$ if the trajectory ends in a terminal state. Regrouped, each $\hat{V}(s_t)$ term carries the weight $\rho_{0:t-1}$ and each $\hat{Q}(s_t, a_t)$ term carries $\rho_{0:t}$; under $\pi_\beta$ the two cancel in expectation, which is what makes the corrections zero-mean when $\hat{Q} = Q^\pi$. This is the per-decision DR estimator of Jiang & Li (2016). The formula is written for a deterministic $\pi$. For a stochastic $\pi$, replace $\hat{Q}(s, \pi(s))$ by $\hat{V}(s) = \mathbb{E}_{a \sim \pi(\cdot \mid s)}[\hat{Q}(s, a)]$, both at $s_0$ and in the bootstrap term; plugging in a single sampled action adds variance, and plugging in the mean action is biased whenever $\hat{Q}$ is not linear in the action. The same applies to DM and FQE. The first term is the DM estimate, and the sum is a correction: weighted TD residuals that measure how far the observed rewards depart from what $\hat{Q}$ predicted. If $\hat{Q} = Q^\pi$, those residuals have expectation zero. If $\pi_\beta = \pi$, the importance weights are 1, but DR does **not** reduce sample-wise to DM: the TD-residual correction terms remain. Under a correct value model those terms have zero expectation; with on-policy data they can telescope toward a Monte Carlo return-style estimate. DR thus interpolates between model-based evaluation and trajectory correction, rather than simply becoming DM.
+
+When both ingredients are only approximately right – the usual case – DR's bias behaves like the *product* of the weight error and the value-model error (exactly so in the one-step, contextual-bandit case), which is why it often beats both IS and DM. That is a tendency, not a guarantee: clipping or self-normalizing the weights, estimating $\pi_\beta$ from the same data, or fitting $\hat{Q}$ on the evaluation trajectories all reintroduce bias, and the guarantees concern expectations, not a finite sample. **Caveat:** on long horizons the cumulative weight $\rho_{0:t}$ can still explode or vanish as $t$ grows, so classical DR still suffers from high variance on long trajectories; variants such as **Marginalized IS**, which weights by the state distribution rather than by the whole trajectory, are used to mitigate this.
 
 ---
 
@@ -116,11 +123,17 @@ where $\rho_{0:t} = \prod_{k=0}^{t} \pi(a_k \mid s_k) / \pi_\beta(a_k \mid s_k)$
 | $\pi$ close to $\pi_\beta$ | IS (or weighted IS with clipping) |
 | Large action space / $\pi$ far from $\pi_\beta$ | FQE or DM (accept some bias) |
 | Need a single number to compare many policies | FQE is fast; rank by $\hat{J}_{FQE}$ then validate top few with DR or IS if feasible |
-| Safety-critical | Use multiple estimators; if they disagree strongly, treat as unreliable and do not deploy |
+| Safety-critical | Several estimators; **strong disagreement is a signal to stop deployment** |
 
-**Variance reduction:** For IS, use per-decision IS, weight capping, or normalized weights. For DR, use a well-tuned $\hat{Q}$ (e.g. trained with TD on $\mathcal{D}$) to reduce the variance of the correction term.
+### Variance Reduction
 
-**Confidence intervals:** Bootstrap or concentration bounds (e.g. Chebyshev) can give intervals around $\hat{J}$; wide intervals indicate high uncertainty and should discourage deployment without further validation. With importance weights, check the weights before trusting any interval: a plain bootstrap is poorly calibrated when the weights are heavy-tailed, because a few trajectories that dominate the estimate are often absent from a resample. Report alongside the interval the effective sample size $(\sum_i w_i)^2 / \sum_i w_i^2$, the largest normalized weight $\max_i w_i / \sum_i w_i$, the fraction of weights that were clipped, and how the estimate moves when the clipping threshold changes. If one trajectory carries a large share of the total weight, the interval describes that trajectory, not the policy. And no amount of data fixes identifiability: if unlogged factors drove the logged actions, even an infinite dataset does not determine $J(\pi)$ without further assumptions (see the table below).
+For **IS**, use per-decision IS, weight capping, or normalized weights. For **DR**, use a well-tuned $\hat{Q}$ (TD on $\mathcal{D}$ with a target network): the more accurate the model, the smaller the variance of the correction term.
+
+### Confidence Intervals
+
+A **bootstrap** over trajectories gives an interval around $\hat{J}$; the alternative is concentration inequalities (Chebyshev's inequality, high-confidence OPE methods). A **wide interval** means high uncertainty, and then a deployment decision cannot rest on a single point estimate. With importance weights, check the weights before trusting any interval: a plain bootstrap is poorly calibrated when the weights are heavy-tailed, because a few trajectories that dominate the estimate are often absent from a resample. Report alongside the interval the effective sample size $(\sum_i w_i)^2 / \sum_i w_i^2$, the largest normalized weight $\max_i w_i / \sum_i w_i$, the fraction of weights that were clipped, and how the estimate moves when the clipping threshold changes. If one trajectory carries a large share of the total weight, the interval describes that trajectory, not the policy. And no amount of data fixes identifiability: if unlogged factors drove the logged actions, even an infinite dataset does not determine $J(\pi)$ without further assumptions (see the table below).
+
+**A rule for deployment.** If IS, FQE and DR (or any two independent estimators) **disagree strongly**, treat the estimate of $J(\pi)$ as **unreliable** and do not use it as the sole basis for releasing the policy to production. First get the estimators to agree, improve data coverage, or run shadow mode and a limited rollout (Chapters 10, 12–13).
 
 ---
 
@@ -154,7 +167,9 @@ The deterministic case matters for this book: every policy here is evaluated det
 | DM / FQE | High (model error) | Low | Fast ranking, accept bias |
 | DR | Low if Q or weights are exactly right; otherwise ≈ product of their errors | Medium, growing with horizon | Short-to-medium horizons with known $\pi_\beta$ |
 
-Off-Policy Evaluation answers: *from offline data only, how good is this policy?* It does not replace careful deployment and monitoring, but it allows you to compare and select policies before any real-world rollout. The next chapter starts the algorithmic pipeline: **Conservative Q-Learning (CQL)** – the first method we use to *train* a policy from $\mathcal{D}$.
+Off-Policy Evaluation answers: *from offline data only, how good is this policy?* It does not replace careful deployment and monitoring, but it allows you to **compare and select** policies before the first real-world rollout.
+
+The next chapter starts the algorithmic pipeline: **Conservative Q-Learning (CQL)** – the first method we use to *train* a policy from $\mathcal{D}$.
 
 ---
 

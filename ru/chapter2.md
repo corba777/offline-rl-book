@@ -132,6 +132,7 @@ Q(s, a) \leftarrow r + \gamma \cdot \underbrace{Q(s', a')}_{\text{завышен
 ```python
 import torch
 import torch.nn as nn
+import numpy as np
 
 class QNetwork(nn.Module):
     def __init__(self, state_dim, action_dim, hidden=128):
@@ -163,6 +164,23 @@ def measure_ood_overestimation(Q, dataset_actions, all_actions, state):
     gap = (q_all.max() - q_in_dist.max()).item()
     print(f"Разрыв max Q (OOD − ID)  : {gap:+.3f}  (положительный ⇒ переоценка OOD)")
     return gap
+```
+
+Запуск:
+
+```python
+# Датасет: действия ограничены диапазоном [-0.5, 0.5]
+dataset = build_dataset(n=10_000)
+
+# Обучаем Q-сеть обычным TD – max_{a'} ищет по ВСЕМУ пространству [-2, 2]
+Q = train_q_network(dataset, epochs=3000)
+
+# Сравниваем Q-значения в типичном состоянии
+eval_state      = torch.zeros(STATE_DIM)
+in_dist_actions = torch.clamp(torch.randn(2_000, ACTION_DIM) * 0.2, -0.5, 0.5)
+all_actions     = torch.rand(2_000, ACTION_DIM) * 4 - 2   # весь диапазон
+
+gap = measure_ood_overestimation(Q, in_dist_actions, all_actions, eval_state)
 ```
 
 Результат после 3000 TD-шагов vanilla Q-learning на датасете с действиями в `[-0.5, 0.5]` при пространстве действий `[-2, 2]`:

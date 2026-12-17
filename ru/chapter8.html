@@ -129,11 +129,18 @@
 <p>📄 Полный код: <a href="https://github.com/corba777/offline-rl-book/blob/main/code/mopo.py"><code>mopo.py</code></a></p>
 </blockquote>
 <h4>Вероятностная модель динамики</h4>
+<p>Каждый член ансамбля выдаёт среднее и log-дисперсию для остатков следующего состояния:</p>
 <div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ProbabilisticDynamicsNet</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    (s, a) -&gt; (mean, log_var) для s'.</span>
-<span class="sd">    Предсказывает остатки: s'_pred ~ N(s + mean(s,a), exp(log_var(s,a)))</span>
-<span class="sd">    Обучается через NLL, а не MSE – сеть сама учится своей неопределённости.</span>
+<span class="sd">    Одна вероятностная модель динамики: (s, a) -&gt; (mean, log_var) для s'.</span>
+
+<span class="sd">    Выдаёт гауссово распределение *остатков* следующего состояния:</span>
+<span class="sd">        s'_pred ~ N(s + mean(s,a), exp(log_var(s,a)))</span>
+
+<span class="sd">    Предсказание остатка критично для устойчивости: тождественная базовая</span>
+<span class="sd">    линия упрощает обучение малых поправок.</span>
+
+<span class="sd">    Обучается через NLL, а не MSE, – сеть сама учится своей неопределённости.</span>
 <span class="sd">    """</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">,</span> <span class="n">hidden_dim</span><span class="o">=</span><span class="mi">256</span><span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
@@ -144,6 +151,7 @@
         <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">mean_head</span>    <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">hidden_dim</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">log_var_head</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">hidden_dim</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">)</span>
+        <span class="c1"># Обучаемые границы log_var защищают от численных проблем</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">min_log_var</span>  <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="o">-</span><span class="mf">10.0</span> <span class="o">*</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">state_dim</span><span class="p">))</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">max_log_var</span>  <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="mf">0.5</span>  <span class="o">*</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">state_dim</span><span class="p">))</span>
 
@@ -158,15 +166,16 @@
         <span class="k">return</span> <span class="n">mean</span><span class="p">,</span> <span class="n">log_var</span>
 </code></pre></div>
 
-<p>Активация <code>SiLU</code> (swish) превосходит ReLU для моделей динамики – более гладкие градиенты помогают аппроксимировать плавные физические переходы.</p>
+<p>Активация <code>SiLU</code> (swish) превосходит ReLU для моделей динамики – более гладкие градиенты помогают аппроксимировать плавные физические переходы. Обучаемые границы log-дисперсии не дают модели свести дисперсию к нулю (излишняя уверенность) или раздуть её до бесконечности.</p>
 <h4>NLL-обучение</h4>
 <div class="codehilite"><pre><span></span><code>    <span class="k">def</span><span class="w"> </span><span class="nf">nll_loss</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">next_state</span><span class="p">):</span>
         <span class="n">mean</span><span class="p">,</span> <span class="n">log_var</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">forward</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">)</span>
-        <span class="n">residual</span> <span class="o">=</span> <span class="n">next_state</span> <span class="o">-</span> <span class="n">state</span>
+        <span class="n">residual</span> <span class="o">=</span> <span class="n">next_state</span> <span class="o">-</span> <span class="n">state</span>            <span class="c1"># истинное Δs</span>
         <span class="n">var</span>      <span class="o">=</span> <span class="n">log_var</span><span class="o">.</span><span class="n">exp</span><span class="p">()</span>
         <span class="c1"># NLL = 0.5 * [ log_var + (residual - mean)² / var ]</span>
         <span class="n">nll</span>      <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">log_var</span> <span class="o">+</span> <span class="p">(</span><span class="n">residual</span> <span class="o">-</span> <span class="n">mean</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">var</span><span class="p">)</span>
         <span class="n">loss</span>     <span class="o">=</span> <span class="n">nll</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+        <span class="c1"># Регуляризация границ дисперсии (из PETS, Chua et al. 2018)</span>
         <span class="n">bound_reg</span> <span class="o">=</span> <span class="mf">0.01</span> <span class="o">*</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">max_log_var</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">min_log_var</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
         <span class="k">return</span> <span class="n">loss</span> <span class="o">+</span> <span class="n">bound_reg</span>
 </code></pre></div>
@@ -174,7 +183,7 @@
 <p>Обучение через NLL, а не MSE критично. MSE обучает только среднее, оставляя дисперсию неконтролируемой. NLL совместно обучает среднее (минимизация ошибки предсказания) и дисперсию (калибровка уверенности) – делая обученное $\sigma^2$ значимым как прокси неопределённости.</p>
 <h4>Синтетические rollouts со штрафом за неопределённость</h4>
 <div class="codehilite"><pre><span></span><code>    <span class="k">def</span><span class="w"> </span><span class="nf">generate_synthetic_data</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">real_states</span><span class="p">):</span>
-        <span class="n">state</span> <span class="o">=</span> <span class="n">real_states</span><span class="p">[</span><span class="n">random_idx</span><span class="p">]</span>
+        <span class="n">state</span> <span class="o">=</span> <span class="n">real_states</span><span class="p">[</span><span class="n">random_idx</span><span class="p">]</span>  <span class="c1"># ветвимся от реальных данных</span>
 
         <span class="k">for</span> <span class="n">step</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">rollout_horizon</span><span class="p">):</span>
             <span class="n">action</span><span class="p">,</span> <span class="n">_</span>   <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
@@ -184,10 +193,27 @@
 
             <span class="c1"># Ключевая строка: штрафуем награду за эпистемическую неопределённость</span>
             <span class="n">penalized_reward</span> <span class="o">=</span> <span class="n">reward</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">lam</span> <span class="o">*</span> <span class="n">uncertainty</span>
-            <span class="n">state</span> <span class="o">=</span> <span class="n">next_state</span>
+
+            <span class="c1"># сохраняем (state, action, penalized_reward, next_state)</span>
+            <span class="n">state</span> <span class="o">=</span> <span class="n">next_state</span>  <span class="c1"># продолжаем rollout</span>
 </code></pre></div>
 
-<p>Одно вычитание <code>reward - self.lam * uncertainty</code> – это то, что превращает наивный model-based RL (ошибки модели легко эксплуатировать) в MOPO (эксплуатировать их гораздо труднее).</p>
+<p>Одно вычитание <code>reward - self.lam * uncertainty</code> – это то, что превращает наивный model-based RL (ошибки модели легко эксплуатировать) в MOPO (эксплуатировать их гораздо труднее). Без него агент эксплуатирует ошибки модели везде, где она ошибочно предсказывает высокую награду. С ним неуверенные предсказания автоматически штрафуются, и политику отталкивает обратно в области, подкреплённые данными.</p>
+<h4>Обучение политики на смешанных данных</h4>
+<div class="codehilite"><pre><span></span><code>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">real_batch</span><span class="p">,</span> <span class="n">synthetic</span><span class="p">):</span>
+        <span class="c1"># Смешиваем реальные и синтетические данные в заданной пропорции</span>
+        <span class="n">s</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">s_real</span><span class="p">,</span>  <span class="n">s_synthetic</span><span class="p">],</span>  <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">a</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">a_real</span><span class="p">,</span>  <span class="n">a_synthetic</span><span class="p">],</span>  <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">r</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">r_real</span><span class="p">,</span>  <span class="n">r_synthetic</span><span class="p">],</span>  <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="c1"># Обычное TD-обновление SAC на объединённых данных</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+            <span class="n">a2</span><span class="p">,</span> <span class="n">lp2</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">s2</span><span class="p">)</span>
+            <span class="n">q_next</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">Q1_tgt</span><span class="p">(</span><span class="n">s2</span><span class="p">,</span> <span class="n">a2</span><span class="p">),</span> <span class="n">Q2_tgt</span><span class="p">(</span><span class="n">s2</span><span class="p">,</span> <span class="n">a2</span><span class="p">))</span>
+            <span class="n">target</span>  <span class="o">=</span> <span class="n">r</span> <span class="o">+</span> <span class="n">gamma</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">d</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">q_next</span> <span class="o">-</span> <span class="n">alpha_ent</span> <span class="o">*</span> <span class="n">lp2</span><span class="p">)</span>
+        <span class="n">q_loss</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">mse_loss</span><span class="p">(</span><span class="n">Q1</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span> <span class="n">target</span><span class="p">)</span> <span class="o">+</span> <span class="n">F</span><span class="o">.</span><span class="n">mse_loss</span><span class="p">(</span><span class="n">Q2</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span> <span class="n">target</span><span class="p">)</span>
+</code></pre></div>
+
+<p>Параметр <code>real_ratio</code> (по умолчанию 0.5) задаёт пропорцию. При <code>real_ratio=1.0</code> метод сводится к безмодельному обучению на реальных данных. При <code>real_ratio=0.0</code> агент учится только на синтетике – это редко безопасно. Доля реальных данных 50–70% даёт лучший баланс.</p>
 <hr />
 <h2>Часть II: MOReL</h2>
 <h3>Иная геометрия пессимизма</h3>
@@ -214,43 +240,65 @@
 <blockquote>
 <p>📄 Полный код: <a href="https://github.com/corba777/offline-rl-book/blob/main/code/morel.py"><code>morel.py</code></a></p>
 </blockquote>
-<p>MOReL использует ту же архитектуру ансамбля что и MOPO (<code>ProbabilisticDynamicsNet</code>, <code>DynamicsEnsemble</code>). Специфичные для MOReL дополнения:</p>
+<p>MOReL использует ту же архитектуру ансамбля, что и MOPO (<code>ProbabilisticDynamicsNet</code>, <code>DynamicsEnsemble</code>), – подробности в <code>mopo.py</code>. Специфичные для MOReL дополнения:</p>
 <p><strong>Шаг 1 – Калибровка epsilon по данным in-distribution:</strong></p>
 <div class="codehilite"><pre><span></span><code><span class="c1"># После обучения ансамбля – установить epsilon на 80-м перцентиле</span>
 <span class="c1"># неопределённости на реальных переходах из датасета.</span>
+<span class="c1"># Тогда 80% реальных данных помечены KNOWN.</span>
 <span class="n">epsilon</span> <span class="o">=</span> <span class="n">ensemble</span><span class="o">.</span><span class="n">calibrate_epsilon</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">percentile</span><span class="o">=</span><span class="mf">80.0</span><span class="p">)</span>
 </code></pre></div>
 
-<p>Порог на 80-м перцентиле по построению помечает KNOWN 80% переходов датасета. Это утверждение об оценке неопределённости, а не о модели: перцентильный порог не гарантирует, что внутри KNOWN модель точна. Порог, откалиброванный по ошибке, выбирал бы $\epsilon$ так, чтобы на отложенных переходах фактическая ошибка модели оставалась ниже допуска всякий раз, когда $u \le \epsilon$, – и он хорош ровно настолько, насколько отложенные данные похожи на те области, куда пойдёт политика.</p>
+<p><code>calibrate_epsilon()</code> запрашивает ансамбль на <code>n_samples</code> реальных переходах и возвращает квантиль получившихся неопределённостей. Порог на 80-м перцентиле по построению помечает KNOWN 80% переходов датасета. Это утверждение об оценке неопределённости, а не о модели: перцентильный порог не гарантирует, что внутри KNOWN модель точна. Порог, откалиброванный по ошибке, выбирал бы $\epsilon$ так, чтобы на отложенных переходах фактическая ошибка модели оставалась ниже допуска всякий раз, когда $u \le \epsilon$, – и он хорош ровно настолько, насколько отложенные данные похожи на те области, куда пойдёт политика.</p>
 <p><strong>Шаг 2 – Rollouts в P-MDP с жёстким HALT:</strong></p>
 <div class="codehilite"><pre><span></span><code><span class="c1"># Внутри MOReLAgent.generate_synthetic_data(), под torch.no_grad():</span>
 <span class="c1"># rollouts только порождают данные, через них ничего не дифференцируется</span>
 <span class="k">for</span> <span class="n">step</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">rollout_horizon</span><span class="p">):</span>
-    <span class="n">action</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">state</span><span class="p">[</span><span class="n">active</span><span class="p">])</span>
-    <span class="n">next_state</span><span class="p">,</span> <span class="n">uncertainty</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ensemble</span><span class="o">.</span><span class="n">predict_with_uncertainty</span><span class="p">(</span>
-        <span class="n">state</span><span class="p">[</span><span class="n">active</span><span class="p">],</span> <span class="n">action</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">active</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+        <span class="k">break</span>
 
-    <span class="c1"># Жёсткая граница: если OOD – завершить с штрафом</span>
-    <span class="n">ood</span> <span class="o">=</span> <span class="n">uncertainty</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">epsilon</span>
+    <span class="n">s_active</span> <span class="o">=</span> <span class="n">state</span><span class="p">[</span><span class="n">active</span><span class="p">]</span>
+    <span class="n">action</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">s_active</span><span class="p">)</span>
+    <span class="n">next_state</span><span class="p">,</span> <span class="n">uncertainty</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ensemble</span><span class="o">.</span><span class="n">predict_with_uncertainty</span><span class="p">(</span>
+        <span class="n">s_active</span><span class="p">,</span> <span class="n">action</span><span class="p">)</span>
+
+    <span class="c1"># Жёсткая граница: OOD-переход завершается со штрафом</span>
+    <span class="n">ood</span> <span class="o">=</span> <span class="n">uncertainty</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">epsilon</span>          <span class="c1"># (n_active,) bool</span>
 
     <span class="n">reward</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
         <span class="n">ood</span><span class="p">,</span>
         <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">kappa</span> <span class="o">*</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">ood</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">device</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">),</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_model_reward</span><span class="p">(</span><span class="n">state</span><span class="p">[</span><span class="n">active</span><span class="p">],</span> <span class="n">action</span><span class="p">,</span> <span class="n">next_state</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_model_reward</span><span class="p">(</span><span class="n">s_active</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">next_state</span><span class="p">)</span>
     <span class="p">)</span>
     <span class="n">done</span> <span class="o">=</span> <span class="n">ood</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
 
-    <span class="c1"># Поглощающее состояние: остановленные rollouts остаются на месте</span>
+    <span class="c1"># Остановленные rollouts остаются на месте</span>
     <span class="n">next_state_out</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
-        <span class="n">ood</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">),</span> <span class="n">state</span><span class="p">[</span><span class="n">active</span><span class="p">],</span> <span class="n">next_state</span><span class="p">)</span>
+        <span class="n">ood</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">),</span> <span class="n">s_active</span><span class="p">,</span> <span class="n">next_state</span><span class="p">)</span>
 
-    <span class="c1"># Деактивировать остановленные rollouts</span>
-    <span class="n">active</span><span class="p">[</span><span class="n">active</span><span class="o">.</span><span class="n">nonzero</span><span class="p">(</span><span class="n">as_tuple</span><span class="o">=</span><span class="kc">True</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="n">ood</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">syn_s</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">s_active</span><span class="p">)</span>
+    <span class="n">syn_a</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">action</span><span class="p">)</span>
+    <span class="n">syn_r</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">reward</span><span class="p">)</span>
+    <span class="n">syn_s2</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">next_state_out</span><span class="p">)</span>
+    <span class="n">syn_d</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">done</span><span class="p">)</span>
+
+    <span class="c1"># Остановленные выбывают, остальные продвигаются на шаг</span>
+    <span class="n">active_indices</span> <span class="o">=</span> <span class="n">active</span><span class="o">.</span><span class="n">nonzero</span><span class="p">(</span><span class="n">as_tuple</span><span class="o">=</span><span class="kc">True</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">active</span><span class="p">[</span><span class="n">active_indices</span><span class="p">[</span><span class="n">ood</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">state</span><span class="p">[</span><span class="n">active_indices</span><span class="p">[</span><span class="o">~</span><span class="n">ood</span><span class="p">]]</span> <span class="o">=</span> <span class="n">next_state</span><span class="p">[</span><span class="o">~</span><span class="n">ood</span><span class="p">]</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+
+<span class="k">return</span> <span class="p">{</span>
+    <span class="s1">'states'</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">syn_s</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span>
+    <span class="s1">'actions'</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">syn_a</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span>
+    <span class="s1">'rewards'</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">syn_r</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span>
+    <span class="s1">'next_states'</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">syn_s2</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span>
+    <span class="s1">'dones'</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">syn_d</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span>
+<span class="p">}</span>
 </code></pre></div>
 
-<p>Ключевое отличие от MOPO: вместо вычитания непрерывного штрафа OOD-переходы немедленно завершаются с <code>done=True</code> и наградой $-\kappa$. Q-функция видит нулевое будущее вознаграждение после таких переходов.</p>
+<p>Ключевое отличие от MOPO: вместо вычитания непрерывного штрафа OOD-переходы немедленно завершаются с <code>done=True</code> и наградой $-\kappa$. Q-функция видит нулевую будущую ценность после таких переходов, и это сильно отбивает охоту заходить в неизвестный регион.</p>
 <p><strong>HALT должен действительно отпугивать.</strong> Когда награды неположительны, как в тепловой задаче и задаче нанесения покрытия, ранняя остановка может оказаться выгодной: HALT обрывает поток отрицательных наград. В пессимистическом MDP из статьи состояние HALT даёт $-R_{max}$ на каждом шаге; в форме с завершением эпизода, которая используется здесь, однократный штраф $\kappa$ должен превышать $|r_{min}|/(1-\gamma)$ – ценность вечного пребывания в состоянии с худшей наградой, – иначе агент может научиться стремиться к границе. При нормированных наградах и $\gamma = 0.99$ это около $100\,|r_{min}|$, поэтому $\kappa = 100$ по умолчанию в <code>morel.py</code> – нижняя граница, а не надёжный запас. Обратный сбой не менее реален. Порог на перцентиле неопределённости по данным по построению останавливает эту долю переходов из распределения данных, а $\kappa$, в тысячи раз превосходящее обычные награды, начинает определять цели критика. В главе 10 провалы MOReL вызвало именно это сочетание, а не выученная модель: с выключенным HALT тот же агент справился на выученной модели так же, как на истинной динамике, на обоих вариантах состояния, а более строгий порог на 99-м перцентиле лишь превратил провалы в равномерно худшую политику. Прежде чем доверять пессимизму, проверьте долю остановок на rollouts из распределения данных и долю потерь критика, которую дают остановки.</p>
 <h3>Выбор $\epsilon$</h3>
+<p>Порог $\epsilon$ задаёт границу known/unknown и является ключевым гиперпараметром MOReL:</p>
 <table>
 <thead>
 <tr>
@@ -265,7 +313,7 @@
 </tr>
 <tr>
 <td>Умеренный (по умолчанию)</td>
-<td>Включает хорошо смоделированные экстраполяции</td>
+<td>Включает хорошо смоделированные экстраполяции – хороший баланс</td>
 </tr>
 <tr>
 <td>Очень большой</td>
@@ -326,6 +374,13 @@
 <td>Жёсткая (поглощающее состояние)</td>
 </tr>
 <tr>
+<td>Может экстраполировать</td>
+<td>Ограниченно</td>
+<td>Нет</td>
+<td>Да (в пределах уверенности)</td>
+<td>Да (в пределах известного региона)</td>
+</tr>
+<tr>
 <td>Теоретическая гарантия</td>
 <td>Нижняя оценка ценности политики</td>
 <td>Формальной нет; in-sample по построению</td>
@@ -340,6 +395,13 @@
 <td>$\epsilon, \kappa, h, N$</td>
 </tr>
 <tr>
+<td>Вычислительная стоимость</td>
+<td>Средняя</td>
+<td>Низкая</td>
+<td>Высокая</td>
+<td>Высокая</td>
+</tr>
+<tr>
 <td>Лучше всего для</td>
 <td>Плотные датасеты</td>
 <td>Стабильное обучение</td>
@@ -348,6 +410,8 @@
 </tr>
 </tbody>
 </table>
+<p><strong>Когда выбирать MOPO</strong>: динамика гладкая и обучаемая, покрытие данных неравномерное, но не катастрофически редкое, и нужно выжать максимум производительности при разумном вычислительном бюджете.</p>
+<p><strong>Когда выбирать MOReL</strong>: нужна жёсткая граница доверия к модели – на краю данных rollout останавливается, а не просто становится менее привлекательным, – и есть возможность аккуратно откалибровать $\epsilon$. Само по себе это не гарантия безопасности: граница хороша ровно настолько, насколько хорош детектор неопределённости.</p>
 <hr />
 <h2>Выбор гиперпараметров</h2>
 <h3>MOPO: $\lambda$ (вес штрафа за неопределённость)</h3>
@@ -365,7 +429,7 @@
 </tr>
 <tr>
 <td>$\lambda = 0.5$</td>
-<td>Лёгкий штраф – для высококачественных моделей</td>
+<td>Лёгкий штраф – для высококачественных моделей простых систем</td>
 </tr>
 <tr>
 <td>$\lambda = 1.0$</td>
@@ -373,7 +437,7 @@
 </tr>
 <tr>
 <td>$\lambda = 3.0$+</td>
-<td>Сильный штраф – для зашумлённых данных</td>
+<td>Сильный штраф – для зашумлённых данных или ненадёжных моделей</td>
 </tr>
 <tr>
 <td>$\lambda \to \infty$</td>
@@ -381,6 +445,7 @@
 </tr>
 </tbody>
 </table>
+<p><strong>Диагностика</strong>: стройте график <code>mean(uncertainty)</code> в синтетических rollouts по ходу обучения. Если он растёт, политика дрейфует в области, где модель неуверенна, – увеличьте $\lambda$.</p>
 <h3>Оба: $h$ (горизонт rollout)</h3>
 <ul>
 <li><code>h=1</code>: однощаговые предсказания. Безопаснее всего, но ограниченная аугментация.</li>
@@ -391,23 +456,24 @@
 <h3>Оба: $N$ (размер ансамбля)</h3>
 <ul>
 <li><code>N=3</code>: минимум для значимой неопределённости (не рекомендуется в продакшене).</li>
-<li><code>N=5</code>: по умолчанию.</li>
+<li><code>N=5</code>: по умолчанию – хорошие оценки неопределённости.</li>
 <li><code>N=7–10</code>: лучше оценки, пропорциональные вычислительные затраты.</li>
 </ul>
 <hr />
 <h2>Практические советы</h2>
-<p><strong>Нормализуйте всё.</strong> Состояния, действия, награды – всё нормализуется до обучения модели динамики. Входные данные в $[-1, 1]$ или $[0, 1]$ критически важны для сходимости.</p>
-<p><strong>Остаточное предсказание обязательно.</strong> Всегда предсказывайте $\Delta s = s' - s$. Для медленно изменяющихся систем (большинство промышленных процессов) остаток на порядки меньше абсолютного состояния.</p>
-<p><strong>Мониторьте расхождение ансамбля.</strong> Отношение <code>u(OOD) / u(in-distribution)</code> должно быть &gt;&gt; 1. Если близко к 1 – ансамбль недостаточно разнообразен.</p>
-<p><strong>Периодически перегенерируйте синтетические данные.</strong> По мере улучшения политики она посещает другие регионы. Перегенерируйте каждые 5–10 эпох SAC.</p>
-<p><strong>Для промышленных приложений</strong>: если у вас есть физический симулятор (хотя бы приближённый), обучайте нейронный ансамбль на остатках между физической моделью и реальными данными. Этот гибридный подход часто требует значительно меньше офлайн-данных. Глава 9 развивает эту идею в полноценную методологию.</p>
+<p><strong>Нормализуйте всё.</strong> Состояния, действия, награды – всё нормализуется до обучения модели динамики. Сети динамики аппроксимируют гладкие функции, и входы в $[-1, 1]$ или $[0, 1]$ очень помогают сходимости.</p>
+<p><strong>Остаточное предсказание обязательно.</strong> Всегда предсказывайте $\Delta s = s' - s$. Для медленно изменяющихся систем (большинство промышленных процессов) остаток на порядки меньше абсолютного состояния, поэтому его гораздо проще выучить.</p>
+<p><strong>Мониторьте расхождение ансамбля.</strong> Отношение <code>u(OOD) / u(in-distribution)</code> должно быть &gt;&gt; 1. Если близко к 1 – ансамбль недостаточно разнообразен: попробуйте другие доли бутстрапа, другие seeds или спектральную нормализацию.</p>
+<p><strong>Периодически перегенерируйте синтетические данные.</strong> По мере улучшения политика посещает другие области пространства состояний, и rollouts прежней политики устаревают. Перегенерируйте их каждые 5–10 эпох SAC.</p>
+<p><strong>Используйте модель ради сигнала для градиента, а не ради точного прогноза.</strong> Ошибка прогноза на шаг в 10% допустима, если модель правильно отличает хорошие действия от плохих. Глобальная точность – не цель.</p>
+<p><strong>Для промышленных приложений</strong>: если у вас есть физический симулятор (хотя бы приближённый), обучайте нейронный ансамбль на остатках между физической моделью и реальными данными, а не с нуля. Этот гибридный подход часто требует значительно меньше офлайн-данных. Глава 9 развивает эту идею в полноценную методологию.</p>
 <hr />
 <h2>Ограничения</h2>
 <p><strong>Ошибки модели накапливаются.</strong> На $h$ шагах однощаговые ошибки суммируются. Штраф MOPO или жёсткая граница MOReL снижают риск, но очень длинные горизонты остаются проблематичными.</p>
-<p><strong>Высокоразмерные наблюдения.</strong> Обучение $T(s' | s, a)$ по пикселям требует значительно больше данных, чем по компактным представлениям состояния.</p>
-<p><strong>Вычислительные затраты масштабируются с размером ансамбля.</strong> Обучение и инференс требуют $N \times$ вычислений по сравнению с одной моделью.</p>
-<p><strong>Модель вознаграждения.</strong> В нашей реализации функция вознаграждения известна аналитически. На практике награды тоже могут потребовать обучения – ещё один источник ошибок.</p>
-<p><strong>Разнообразие ансамбля хрупко.</strong> Если все модели сходятся к одному решению, оценки неопределённости обрушиваются до нуля – штраф MOPO и граница MOReL становятся бесполезными.</p>
+<p><strong>Высокоразмерные наблюдения.</strong> Обучение $T(s' | s, a)$ по пикселям или многомерным сенсорам требует значительно больше данных, чем по компактным представлениям состояния. Для доменов с изображениями сначала обучите сжатую латентную модель динамики.</p>
+<p><strong>Вычислительные затраты масштабируются с размером ансамбля.</strong> Обучение и инференс требуют $N \times$ вычислений по сравнению с одной моделью. Для больших пространств состояний или ансамблей это существенно.</p>
+<p><strong>Модель вознаграждения.</strong> В нашей реализации функция вознаграждения известна аналитически. На практике награды тоже может понадобиться обучать по данным – это ещё один источник ошибок модели и ещё одна сеть, которую нужно обучить и откалибровать.</p>
+<p><strong>Разнообразие ансамбля хрупко.</strong> Если все модели сходятся к одному решению (частый случай при малых датасетах или избыточной ёмкости модели), оценки неопределённости обрушиваются почти до нуля – штраф MOPO и граница MOReL становятся бесполезными. Бутстрап помогает, но не всегда достаточно.</p>
 <hr />
 <h2>Итоги</h2>
 <table>
@@ -440,9 +506,19 @@
 <td>Оценка субоптимальности, если детектор верен</td>
 </tr>
 <tr>
+<td>Ключевые гиперпараметры</td>
+<td>$\lambda, h, N$</td>
+<td>$\epsilon, \kappa, h, N$</td>
+</tr>
+<tr>
 <td>Лучше для</td>
 <td>Максимизация производительности, гладкая динамика</td>
 <td>Жёсткая остановка на границе данных</td>
+</tr>
+<tr>
+<td>Ограничение</td>
+<td>Мягкого штрафа может не хватить для очень ненадёжных моделей</td>
+<td>Калибровка $\epsilon$ критична; жёсткая граница может быть излишне консервативной</td>
 </tr>
 </tbody>
 </table>
@@ -454,11 +530,11 @@
 <li>Yu, T., Kumar, A., Rafailov, R., Rajeswaran, A., Levine, S., &amp; Finn, C. (2021). <em>COMBO: Conservative Offline Model-Based Policy Optimization.</em> NeurIPS. <a href="https://arxiv.org/abs/2102.08363">arXiv:2102.08363</a>.</li>
 <li>Yu, T., Thomas, G., Yu, L., Ermon, S., Zou, J., Levine, S., Finn, C., &amp; Ma, T. (2020). <em>MOPO: Model-Based Offline Policy Optimization.</em> NeurIPS. <a href="https://arxiv.org/abs/2005.13239">arXiv:2005.13239</a>.</li>
 <li>Kidambi, R., Rajeswaran, A., Netrapalli, P., &amp; Kakade, S. (2020). <em>MOReL: Model-Based Offline Reinforcement Learning.</em> NeurIPS. <a href="https://arxiv.org/abs/2005.05951">arXiv:2005.05951</a>.</li>
-<li>Janner, M., Fu, J., Zhang, M., &amp; Levine, S. (2019). <em>When to Trust Your Model: Model-Based Policy Optimization.</em> NeurIPS. <a href="https://arxiv.org/abs/1906.08253">arXiv:1906.08253</a>.</li>
-<li>Chua, K., Calandra, R., McAllister, R., &amp; Levine, S. (2018). <em>Deep Reinforcement Learning in a Handful of Trials using Probabilistic Dynamics Models.</em> NeurIPS. <a href="https://arxiv.org/abs/1805.12114">arXiv:1805.12114</a>.</li>
-<li>Lakshminarayanan, B., Pritzel, A., &amp; Blundell, C. (2017). <em>Simple and Scalable Predictive Uncertainty Estimation using Deep Ensembles.</em> NeurIPS. <a href="https://arxiv.org/abs/1612.01474">arXiv:1612.01474</a>.</li>
+<li>Janner, M., Fu, J., Zhang, M., &amp; Levine, S. (2019). <em>When to Trust Your Model: Model-Based Policy Optimization.</em> NeurIPS. <a href="https://arxiv.org/abs/1906.08253">arXiv:1906.08253</a>. <em>(MBPO – онлайн model-based RL, основа MOPO)</em></li>
+<li>Chua, K., Calandra, R., McAllister, R., &amp; Levine, S. (2018). <em>Deep Reinforcement Learning in a Handful of Trials using Probabilistic Dynamics Models.</em> NeurIPS. <a href="https://arxiv.org/abs/1805.12114">arXiv:1805.12114</a>. <em>(PETS – неопределённость через ансамбли; основа MOPO и MOReL)</em></li>
+<li>Lakshminarayanan, B., Pritzel, A., &amp; Blundell, C. (2017). <em>Simple and Scalable Predictive Uncertainty Estimation using Deep Ensembles.</em> NeurIPS. <a href="https://arxiv.org/abs/1612.01474">arXiv:1612.01474</a>. <em>(почему ансамбли работают как оценка неопределённости)</em></li>
 <li>Levine, S. et al. (2020). <em>Offline Reinforcement Learning: Tutorial, Review, and Perspectives.</em> <a href="https://arxiv.org/abs/2005.01643">arXiv:2005.01643</a>.</li>
-<li>Fu, J. et al. (2020). <em>D4RL: Datasets for Deep Data-Driven Reinforcement Learning.</em> <a href="https://arxiv.org/abs/2004.07219">arXiv:2004.07219</a>.</li>
+<li>Fu, J. et al. (2020). <em>D4RL: Datasets for Deep Data-Driven Reinforcement Learning.</em> <a href="https://arxiv.org/abs/2004.07219">arXiv:2004.07219</a>. <em>(стандартный бенчмарк; на нём оценивались и MOPO, и MOReL)</em></li>
 </ul></main>
 <nav class="chapter-nav">
 <a href="/offline-rl-book/ru/chapter7.html" class="prev"><span class="nav-label">← Previous</span><span class="nav-title">Decision Transformers</span></a>
