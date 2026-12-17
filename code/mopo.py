@@ -173,7 +173,8 @@ class ProbabilisticDynamicsNet(nn.Module):
     learn small corrections.
 
     Trained with negative log-likelihood (NLL) – not MSE – so the network
-    learns its own uncertainty for each input.
+    also estimates the variance of its prediction for each input (not
+    calibrated by construction).
     """
 
     def __init__(self, state_dim: int, action_dim: int,

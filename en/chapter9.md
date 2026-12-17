@@ -384,8 +384,9 @@ The key diagnostic is **residual magnitude** on the training data, and it can be
 ```python
     def diagnose_physics_coverage(self, dataset):
         """
-        Per state dimension, the fraction of the variance of the increment
-        s' - s that the physics explains (skill over persistence).
+        Per state dimension, the physics against persistence (s' = s):
+        explained variance of the increment s' - s, the mean residual,
+        and the MSE skill, which counts that bias.
         The whole dataset: logs are often ordered by regime.
         """
         s  = torch.FloatTensor(dataset['states']).to(self.device)
@@ -393,20 +394,25 @@ The key diagnostic is **residual magnitude** on the training data, and it can be
         s2 = torch.FloatTensor(dataset['next_states']).to(self.device)
 
         with torch.no_grad():
-            phys    = self.physics_fn(s, a)
-            res_var = (s2 - phys).var(0).cpu().numpy()   # what the residual must learn
-            inc_var = (s2 - s).var(0).cpu().numpy()      # what s' = s leaves unexplained
+            res = s2 - self.physics_fn(s, a)         # what the residual must learn
+            inc = s2 - s                             # what s' = s leaves unexplained
+            coverage  = (1.0 - res.var(0) / (inc.var(0) + 1e-8)).cpu().numpy()
+            bias      = (res.mean(0) / (inc.std(0) + 1e-8)).cpu().numpy()
+            mse_skill = (1.0 - res.pow(2).mean(0) / (inc.pow(2).mean(0) + 1e-8)).cpu().numpy()
 
-        coverage = 1.0 - res_var / (inc_var + 1e-8)
-        print("Physics coverage (variance of s' - s explained):")
-        for j, cov in enumerate(coverage):
-            print(f"  state dim {j}: {cov:6.1%}")
-        if (coverage < 0).any():
+        print("Physics vs persistence:   explained  bias/std  MSE skill")
+        for j in range(len(coverage)):
+            print(f"  state dim {j}:  {coverage[j]:15.1%} {bias[j]:9.2f} {mse_skill[j]:10.1%}")
+        if (coverage < 0).any() or (mse_skill < 0).any():
             print("  ⚠ negative score: physics predicts the increment worse than no change")
         return coverage
 ```
 
-Two choices in this diagnostic matter. It uses a ratio of variances, not of standard deviations – $1 - \sigma_{res}/\sigma_{inc}$, with $\sigma_{inc}$ the standard deviation of the increment, would report 60% for a model that actually explains 84% of the variance. And it measures the increment $s' - s$ rather than $s'$ itself: for slow processes $s'$ is mostly $s$, so even the trivial model $s' = s$ would "explain" most of the variance of $s'$. Read the result as skill over persistence; a negative score means the physics predicts the change worse than predicting no change at all. It uses centered variances, so a constant bias of the physics does not count against it: that answers "how much is left for the residual", which absorbs a constant offset easily. To judge the physics on its own against persistence, compare mean squared errors instead. There is no universal threshold; what matters is which dimensions the physics leaves poorly explained, because that is where the residual network – and its extrapolation – carries the weight. After training, `compare_to_blackbox` in the same class puts the hybrid ensemble's prediction error next to a pure black-box ensemble's.
+Two choices in this diagnostic matter. It uses a ratio of variances, not of standard deviations – $1 - \sigma_{res}/\sigma_{inc}$, with $\sigma_{inc}$ the standard deviation of the increment, would report 60% for a model that actually explains 84% of the variance. And it measures the increment $s' - s$ rather than $s'$ itself: for slow processes $s'$ is mostly $s$, so even the trivial model $s' = s$ would "explain" most of the variance of $s'$. Read the result as skill over persistence; a negative score means the physics predicts the change worse than predicting no change at all. The explained variance is centered, so a systematic bias of the physics does not count against it: it answers "how much is left for the residual", which absorbs an offset easily where there are data. It is blind to bias, though. A physics model that is off by a constant would score 100% explained variance and still predict worse than persistence. The method therefore also prints the mean residual and the MSE skill
+
+$$S_{\mathrm{MSE}} = 1 - \frac{\mathbb{E}\,\|s' - f_{phys}(s,a)\|^2}{\mathbb{E}\,\|s' - s\|^2},$$
+
+which judges the physics on its own, bias included. Chapter 10 has a real case: a viscosity model that explains 55% of the variance of its increments and is still far worse than predicting no change. There is no universal threshold; what matters is which dimensions the physics leaves poorly explained, because that is where the residual network – and its extrapolation – carries the weight. After training, `compare_to_blackbox` in the same class puts the hybrid ensemble's prediction error next to a pure black-box ensemble's.
 
 ---
 
@@ -438,7 +444,7 @@ The optimal multipliers satisfy complementary slackness, $\lambda_i^*\bigl(J_{C_
 
 *Proof sketch via linear programming over occupancy measures in Appendix 9.B.*
 
-In practice the multiplier $\lambda_i$ is a price: it rises while its constraint is violated and falls when the policy has slack. Two cautions keep this honest. Duality guarantees the optimal *value*, not that every maximizer of $L(\cdot, \lambda^*)$ is feasible: the constrained optimum may need a stochastic policy, and a deterministic maximizer at $\lambda^*$ can land on the wrong side of the budget. And the constraint holds in expectation – a policy can meet $J_C \leq d$ on average and still cross a limit on a given day; per-step limits are projection's job. Beyond the finite case, Paternain et al. (2019) show that constrained RL keeps a zero duality gap despite not being convex in the policy, provided some policy satisfies every constraint strictly (Slater's condition), and only a small one under a rich policy parametrization, which is what justifies the primal-dual updates below for neural policies.
+In practice the multiplier $\lambda_i$ is a price: it rises while its constraint is violated and falls when the policy has slack. Two cautions. Duality guarantees the optimal *value*, not that every maximizer of $L(\cdot, \lambda^*)$ is feasible: the constrained optimum may need a stochastic policy, and a deterministic maximizer at $\lambda^*$ can land on the wrong side of the budget. And the constraint holds in expectation – a policy can meet $J_C \leq d$ on average and still cross a limit on a given day; per-step limits are projection's job. Beyond the finite case, Paternain et al. (2019) show that constrained RL keeps a zero duality gap despite not being convex in the policy, provided some policy satisfies every constraint strictly (Slater's condition), and only a small one under a rich policy parametrization, which is what justifies the primal-dual updates below for neural policies.
 
 ### Primal-Dual Updates Offline
 
@@ -539,7 +545,7 @@ The three parts of this chapter compose. A realistic physics-informed offline RL
 2. **Physics reward shaping** (Part I) inside the synthetic rollouts
 3. **Projection** (Part III) for per-step equipment limits, and the **Lagrangian** for budgets on expected cost
 
-Each layer targets its own failure. The hybrid model removes physically wrong extrapolation of the dynamics; reward shaping penalizes trajectories that drift toward infeasibility; projection keeps every action inside the known limits, and the Lagrangian keeps expected costs within budget. Chapter 10 puts the first two to work on an industrial process and shows where they help and where they do not.
+Each layer targets its own failure. The hybrid model gives the dynamics a physically motivated inductive bias, though an unconstrained residual can still predict physically inconsistent states; reward shaping penalizes trajectories that drift toward infeasibility; projection keeps every action inside the known limits, and the Lagrangian keeps expected costs within budget. Chapter 10 puts the first two to work on an industrial process and shows where they help and where they do not.
 
 ---
 

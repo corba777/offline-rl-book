@@ -98,14 +98,17 @@
 <p>Key design choices:</p>
 <ul>
 <li><strong>Residual prediction</strong>: predict $\Delta s = s' - s$ rather than $s'$ directly. This gives the network an identity baseline – predicting "nothing changes" costs zero, and the network only needs to learn the correction.</li>
-<li><strong>NLL training</strong>: minimizing negative log-likelihood $-\log \hat{T}_i(s' | s, a)$ trains both the mean (accuracy) and variance (calibrated uncertainty).</li>
+<li><strong>NLL training</strong>: minimizing negative log-likelihood $-\log \hat{T}_i(s' | s, a)$ trains both the mean and the variance of a Gaussian predictive distribution. Whether that variance is calibrated has to be checked separately: NLL only fits the parameters of the chosen family.</li>
 <li><strong>Bootstrap sampling</strong>: each model is trained on its own bootstrap sample – 80% of the dataset size, drawn with replacement – which forces diversity across ensemble members.</li>
 </ul>
 <h4>Uncertainty Estimation</h4>
 <p>Given $(s, a)$, each model predicts a mean $\hat{s}'_i$. The <strong>epistemic uncertainty</strong> – "how much do the models disagree?" – is:</p>
 <p><div class="math-display">$$u(s, a) = \left\| \text{Std}_{i=1}^N \left[ \hat{s}'_i \right] \right\|_2$$</div></p>
 <p>This is the standard deviation of predictions across ensemble members, collapsed to a scalar via L2 norm.</p>
-<p><strong>Why ensemble disagreement works</strong>: if all models saw similar data near $(s, a)$, they converge to similar predictions – low $u$. If the data is sparse, bootstrap resampling makes each model learn different spurious patterns – high $u$. This is the key mechanism: uncertainty is high exactly where the data is absent.</p>
+<p>Each member also predicts its own variance $\sigma_i^2$. For an equally weighted ensemble of Gaussians the law of total variance splits the predictive variance, per state dimension, into two parts:</p>
+<p><div class="math-display">$$\operatorname{Var}(s' \mid s, a) = \underbrace{\frac{1}{N}\sum_{i=1}^{N} \sigma_i^2(s,a)}_{\text{within models}} + \underbrace{\frac{1}{N}\sum_{i=1}^{N} \bigl(\hat{s}'_i - \bar{s}'\bigr)^2}_{\text{between models}}, \qquad \bar{s}' = \frac{1}{N}\sum_{i=1}^{N} \hat{s}'_i.$$</div></p>
+<p>The first term is read as an estimate of the noise in the process (aleatoric), the second as a heuristic for what the models do not know (epistemic); $u$ uses the second. Neither reading is guaranteed – a member's $\sigma_i$ can absorb model error, and the members can agree on a wrong prediction – which is why the NLL, the disagreement and the actual prediction error are three different numbers.</p>
+<p><strong>Why ensemble disagreement works</strong>: if all models saw similar data near $(s, a)$, they converge to similar predictions – low $u$. If the data is sparse, bootstrap resampling makes each model learn different spurious patterns – high $u$. This is the key mechanism: uncertainty tends to be high where the data are sparse – a tendency, not a guarantee, as the next section explains.</p>
 <h4>The MOPO Objective</h4>
 <p>MOPO constructs a <strong>pessimistic MDP</strong> $\tilde{\mathcal{M}}$ with penalized rewards and then optimizes the policy in this MDP:</p>
 <p><div class="math-display">$$\tilde{r}(s, a) = \hat{r}(s, a) - \lambda \cdot u(s, a)$$</div></p>
@@ -140,7 +143,7 @@
 <span class="sd">    Residual prediction is critical for stability – the identity baseline</span>
 <span class="sd">    makes it easier to learn small corrections.</span>
 
-<span class="sd">    Trained with NLL – not MSE – so the network learns its own uncertainty.</span>
+<span class="sd">    Trained with NLL – not MSE – so the network also estimates the variance of its prediction.</span>
 <span class="sd">    """</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">,</span> <span class="n">hidden_dim</span><span class="o">=</span><span class="mi">256</span><span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
@@ -181,7 +184,7 @@
         <span class="k">return</span> <span class="n">loss</span> <span class="o">+</span> <span class="n">bound_reg</span>
 </code></pre></div>
 
-<p>Training with NLL rather than MSE is essential. MSE trains only the mean, leaving the variance unconstrained. NLL jointly trains mean (minimize prediction error) and variance (calibrate confidence) – making the learned $\sigma^2$ meaningful as an uncertainty proxy.</p>
+<p>Training with NLL rather than MSE is essential. MSE trains only the mean, leaving the variance unconstrained. NLL jointly trains the mean (prediction error) and the variance (how large the error is expected to be) – making the learned $\sigma^2$ usable as an uncertainty proxy, though not calibrated by construction.</p>
 <h4>Synthetic Rollouts with Uncertainty Penalty</h4>
 <div class="codehilite"><pre><span></span><code>    <span class="k">def</span><span class="w"> </span><span class="nf">generate_synthetic_data</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">real_states</span><span class="p">):</span>
         <span class="n">state</span> <span class="o">=</span> <span class="n">real_states</span><span class="p">[</span><span class="n">random_idx</span><span class="p">]</span>  <span class="c1"># branch from real data</span>

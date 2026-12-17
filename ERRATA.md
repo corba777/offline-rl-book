@@ -338,6 +338,20 @@ Body (Safe Offline RL): "**Conservative Safety Critics** (Le Cleac'h et al., 202
 
 ---
 
+## ✅ AE. Audit of 1.1.9 – overclaims and imprecise math across the book *(fixed)*
+
+**Was / Now (EN + RU):**
+- **Ch. 4.** A CQL penalty below $d \log 2$ was read as "$Q$ already peaks at the logged actions" (§ on τ, diagnostics table, practical tips). The log-integral is an aggregate: a narrow high-$Q$ region outside the data can survive it, and uniform samples miss it in high dimensions. Now read as an aggregate preference, with a check of $Q$ at the policy's own actions. "$\alpha \to \infty$: equivalent to BC" – the penalty alone gives $Q = \log \pi_\beta + c$, so the SAC actor tends to $\pi_\beta^{1/\alpha_{\text{ent}}}$, not to BC. Without the density correction the policy samples estimate $\log \mathbb{E}_{\pi_\theta}[e^Q]$, not $\mathbb{E}_{\pi_\theta}[Q]$; added the Jensen bias of $\log \hat Z$.
+- **Ch. 9 / 10.** `diagnose_physics_coverage` reported only explained variance, which is blind to bias. It now also prints the mean residual and the MSE skill against persistence. On the coating process the viscosity physics is biased by +1.45 increment standard deviations (the omitted $0.12 f (1-T)$ term): 55% explained variance, −156% MSE skill with lagged commands. Ch. 10 reports both; Ch. 9 no longer says the hybrid model "removes physically wrong extrapolation".
+- **Ch. 10.** "Setpoint transitions" are shifted starts (the setpoint never changes) – renamed. The coverage study renormalizes each column (reward std 0.023 → 0.009), so columns also change the effective regularization – stated. Ensemble disagreement for drift detection is one signal, not proof of reliability. "Worst-case κ" is worst over logged rewards. The oracle measures error relative to the noise-free transition. HALT on logged transitions gives the critic conflicting targets. "The penalty alone decides" / "nothing needs pessimism" narrowed to the tested grid.
+- **Ch. 12.** The telescoping identity is algebra for any values with $V(h_H) = R$; only its martingale reading (Doob martingale, zero means, variance split) needs the true values. Potential shaping is action-independent if $\Phi = 0$ at terminals or the horizon is fixed; with $\gamma < 1$ and policy-controlled length, $\gamma^H C$ depends on actions. $R - b$ is unbiased only for a baseline independent of the trajectory; GRPO's group mean scales the gradient by $(G-1)/G$.
+- **Ch. 3.** Per-decision IS is unbiased (clipping and self-normalization add bias). The FQE target has the terminal mask and the stochastic-policy expectation. Estimators on the same logs are not independent, and their agreement is not proof.
+- **Ch. 1, 2, 5, 7, 8.** Squared error vs MSE; stochastic BC is not "more robust"; compounding error *can* occur; DAgger's $O(H)$ needs its assumptions; the epigraph's "infinite value"; online RL corrects only where exploration reaches; OOD overestimation is the typical, not inevitable, failure; the shift spreads from actions to states. IQL's extracted policy can leave the data's support. DT avoids Bellman extrapolation, not extrapolation. NLL fits a predictive variance, not a calibrated one; law of total variance for the ensemble.
+- **Appendices.** B: $3/20 = 0.15$ (15 percentage points); ties in the sign test; "heavy tail" vs skewed mixture; worst-two mean as a sample CVaR. C: 46% in both editions; "roughly 60 to 80 paired seeds".
+- **Build.** EPUB numbered the appendices 14–16; now A–C with A.1, A.1.1, as in the PDF. RU EPUB landmarks (Title Page, Cover, Table of Contents) are localized. RU terminology: обученная модель (not выученная), линейный выходной слой, логарифм правдоподобия.
+
+---
+
 ## ✅ Batch fix (review pass, 2026-06)
 
 | Item | Fix applied |

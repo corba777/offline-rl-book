@@ -56,7 +56,7 @@ where $\rho(\tau)$ is the probability of $\tau$ under $\pi$ and $\rho_\beta(\tau
 $$\hat{J}_{IS} = \frac{1}{n}\sum_{i=1}^n \left( \prod_{t=0}^{T_i-1} \frac{\pi(a_t^{(i)}|s_t^{(i)})}{\pi_\beta(a_t^{(i)}|s_t^{(i)})} \right) G^{(i)}$$
 
 **Pros:** Unbiased if $\pi_\beta$ has full support (every action with positive probability under $\pi$ is also taken with positive probability under $\pi_\beta$).  
-**Cons:** Variance explodes when $\pi$ and $\pi_\beta$ differ a lot – the weight product can be huge. In practice, **per-step** or **per-decision** IS and **weight clipping** are used to reduce variance at the cost of bias.
+**Cons:** Variance explodes when $\pi$ and $\pi_\beta$ differ a lot – the weight product can be huge. In practice, **per-decision** IS weights each reward only by the actions taken before it: it stays unbiased and has lower variance. **Weight clipping** and self-normalized weights reduce the variance further, at the cost of bias.
 
 ### 2. Direct Method (DM)
 
@@ -73,9 +73,9 @@ Averaging $\hat{Q}(s, \pi(s))$ over *all* states $s$ in $\mathcal{D}$ would give
 
 **FQE** (Le et al., 2019, *Batch Policy Learning under Constraints*; formalized for OPE there) fits a Q-function that approximates the *value of the target policy $\pi$* using only off-policy data from $\mathcal{D}$. Unlike Fitted Q Iteration (FQI), which alternates between policy improvement and evaluation, FQE **evaluates a fixed policy**: the Bellman target uses $\pi$ at the next state, not $\max_a$ or the behavior policy.
 
-**Bellman target for $\pi$:** The true $Q^\pi$ satisfies $Q^\pi(s,a) = r + \gamma \mathbb{E}_{s'}\bigl[ Q^\pi(s', \pi(s')) \bigr]$. So we regress $\hat{Q}$ to the target $y = r + \gamma \hat{Q}(s', \pi(s'))$ on transitions $(s, a, r, s') \in \mathcal{D}$. In practice $\hat{Q}$ on the right-hand side is the current iterate (or a target network), and we minimize TD error over the dataset:
+**Bellman target for $\pi$:** The true $Q^\pi$ satisfies $Q^\pi(s,a) = \mathbb{E}\bigl[ r + \gamma (1 - d)\, \mathbb{E}_{a' \sim \pi(\cdot \mid s')} Q^\pi(s', a') \mid s, a \bigr]$, where $d = 1$ marks a terminal $s'$. For the deterministic policies of this book the inner expectation is just $Q^\pi(s', \pi(s'))$; for a stochastic $\pi$ it is an average over its actions (see the DR section below). So we regress $\hat{Q}$ to the target $y = r + \gamma (1 - d)\, \hat{Q}(s', \pi(s'))$ on transitions $(s, a, r, s', d) \in \mathcal{D}$. In practice $\hat{Q}$ on the right-hand side is the current iterate (or a target network), and we minimize TD error over the dataset:
 
-$$\mathcal{L}_{FQE} = \mathbb{E}_{(s,a,r,s') \sim \mathcal{D}} \left[ \left( r + \gamma \hat{Q}_{tgt}(s', \pi(s')) - \hat{Q}(s, a) \right)^2 \right]$$
+$$\mathcal{L}_{FQE} = \mathbb{E}_{(s,a,r,s',d) \sim \mathcal{D}} \left[ \left( r + \gamma (1 - d)\, \hat{Q}_{tgt}(s', \pi(s')) - \hat{Q}(s, a) \right)^2 \right]$$
 
 We can do a single regression (one backward pass over $\mathcal{D}$ with a fixed target $\hat{Q}\_{tgt}$) or iterate: update $\hat{Q}\_{tgt} \leftarrow \hat{Q}$ every $K$ steps. For evaluation we only need $\hat{Q}(s, \pi(s))$ at states (and optionally at dataset $(s,a)$ for DR), so we often use the **same** $\hat{Q}$ for both the bootstrap and the regression (one-step TD) or a lagged target to stabilize training.
 
@@ -133,7 +133,7 @@ For **IS**, use per-decision IS, weight capping, or normalized weights. For **DR
 
 A **bootstrap** over trajectories gives an interval around $\hat{J}$; the alternative is concentration inequalities (Chebyshev's inequality, high-confidence OPE methods). A **wide interval** means high uncertainty, and then a deployment decision cannot rest on a single point estimate. With importance weights, check the weights before trusting any interval: a plain bootstrap is poorly calibrated when the weights are heavy-tailed, because a few trajectories that dominate the estimate are often absent from a resample. Report alongside the interval the effective sample size $(\sum_i w_i)^2 / \sum_i w_i^2$, the largest normalized weight $\max_i w_i / \sum_i w_i$, the fraction of weights that were clipped, and how the estimate moves when the clipping threshold changes. If one trajectory carries a large share of the total weight, the interval describes that trajectory, not the policy. And no amount of data fixes identifiability: if unlogged factors drove the logged actions, even an infinite dataset does not determine $J(\pi)$ without further assumptions (see the table below).
 
-**A rule for deployment.** If IS, FQE and DR (or any two independent estimators) **disagree strongly**, treat the estimate of $J(\pi)$ as **unreliable** and do not use it as the sole basis for releasing the policy to production. First get the estimators to agree, improve data coverage, or run shadow mode and a limited rollout (Chapters 10, 12–13).
+**A rule for deployment.** If IS, FQE and DR (or any two estimators built on different modeling assumptions) **disagree strongly**, treat the estimate of $J(\pi)$ as **unreliable** and do not use it as the sole basis for releasing the policy to production. First find out why they disagree, improve data coverage, or run shadow mode and a limited rollout (Chapters 10, 12–13). Agreement is not proof either: estimators computed from the same logs are not independent – DR may even reuse FQE's $\hat{Q}$ – and they can share a systematic bias.
 
 ---
 

@@ -76,7 +76,7 @@ Treat them accordingly: normalization, evaluation protocol, and OPE initial-stat
 
 ## What Offline RL Cannot Yet Guarantee
 
-Honesty requires naming what this field has not solved.
+This section names what the field has not solved.
 
 **Distribution shift at deployment.** Every offline RL algorithm trains a policy $\pi$ assuming the deployed environment matches the training environment. When the process changes – equipment wears, feed composition shifts, ambient conditions differ – the offline-trained policy has no mechanism to detect or adapt. The theoretical guarantees from Chapters 4–9 hold only as long as the test distribution resembles the training distribution. In practice, this is a calendar question: how long until the gap becomes dangerous?
 

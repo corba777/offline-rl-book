@@ -549,13 +549,21 @@ class HybridEnsemble:
 
     def diagnose_physics_coverage(self, dataset: Dict) -> np.ndarray:
         """
-        Print, per state dimension, the fraction of the variance of the increment
-        s' - s that the physics model explains (skill over persistence).
+        Print, per state dimension, three numbers for the physics model against
+        persistence (s' = s):
+          explained  1 - Var(s' - f_phys) / Var(s' - s): the fraction of the
+                     variance of the increment the physics explains. Centered,
+                     so a constant bias does not count against it: it answers
+                     "how much is left for the residual".
+          bias       mean of s' - f_phys, in units of the increment's std.
+          MSE skill  1 - E|s' - f_phys|^2 / E|s' - s|^2: the physics on its own,
+                     bias included, against predicting no change.
         Run BEFORE training to decide whether physics_fn is adequate. There is
         no universal threshold: look at which dimensions are explained poorly,
         and treat a negative score (worse than s' = s) as a red flag.
         Uses the whole dataset: logs are often ordered by regime, and a prefix
         would describe only the first regime.
+        Returns the explained-variance score per dimension.
         """
         s  = torch.FloatTensor(dataset['states']).to(self.device)
         a  = torch.FloatTensor(dataset['actions']).to(self.device)
@@ -563,21 +571,27 @@ class HybridEnsemble:
 
         with torch.no_grad():
             phys    = self.physics_fn(s, a)
-            res_var = (s2 - phys).var(0).cpu().numpy()   # what the residual must learn
-            inc_var = (s2 - s).var(0).cpu().numpy()      # what persistence (s' = s) leaves
+            res     = s2 - phys                          # what the residual must learn
+            inc     = s2 - s                             # what persistence (s' = s) leaves
+            res_var = res.var(0).cpu().numpy()
+            inc_var = inc.var(0).cpu().numpy()
+            bias    = (res.mean(0) / (inc.std(0) + 1e-8)).cpu().numpy()
+            mse_skill = (1.0 - res.pow(2).mean(0) / (inc.pow(2).mean(0) + 1e-8)).cpu().numpy()
 
         # Skill relative to persistence: fraction of the variance of the
         # *increment* s' - s that the physics model explains. Measuring against
         # Var(s') instead would credit the physics for the trivial s' ≈ s.
         coverage = 1.0 - res_var / (inc_var + 1e-8)
 
-        print("Physics model coverage (variance of s' - s explained by physics):")
-        for j, cov in enumerate(coverage):
-            filled = int(max(0.0, cov) * 20)
-            bar    = '█' * filled + '░' * (20 - filled)
-            print(f"  state dim {j}: {cov:6.1%}  {bar}")
-        if (coverage < 0).any():
+        print("Physics model vs persistence (s' = s), per state dimension:")
+        print(f"  {'':12s} {'explained':>9s} {'bias/std':>9s} {'MSE skill':>9s}")
+        for j, (cov, b, m) in enumerate(zip(coverage, bias, mse_skill)):
+            print(f"  state dim {j:<2d} {cov:9.1%} {b:9.2f} {m:9.1%}")
+        if (coverage < 0).any() or (mse_skill < 0).any():
             print("  ⚠ negative score: physics predicts the increment worse than no change")
+        if (np.abs(bias) > 0.5).any():
+            print("  ⚠ large bias: the physics is systematically off; "
+                  "a high explained score does not mean small errors")
         return coverage
 
     @torch.no_grad()

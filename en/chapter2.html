@@ -61,13 +61,13 @@
 <main>
 <h1>Chapter 2: The Offline RL Problem</h1>
 <blockquote>
-<p><em>"The value function is an optimist. Given the chance, it will assign infinite value to actions it has never seen – and that is precisely the problem."</em></p>
+<p><em>"The value function is an optimist. Given the chance, it will overrate actions it has never seen – and that is precisely the problem."</em></p>
 </blockquote>
 <hr />
 <h2>From BC to RL: What Changes</h2>
 <p>Behavioral cloning ignores rewards. It copies what the expert did, not what the expert was trying to achieve.</p>
 <p>The natural next step: use the reward signal. If we have a dataset of transitions $(s, a, r, s')$, we can try to learn a policy that <strong>maximizes cumulative reward</strong> – not just imitates observed behavior. This is the promise of offline RL.</p>
-<p>The tool that makes online RL work is <strong>Q-learning</strong>: learn a value function $Q(s, a)$ that estimates the expected future reward of taking action $a$ in state $s$, then act greedily with respect to it.</p>
+<p>One of the foundational tools of online RL is <strong>Q-learning</strong>: learn a value function $Q(s, a)$ that estimates the expected future reward of taking action $a$ in state $s$, then act greedily with respect to it.</p>
 <p>The question: can we apply Q-learning to a fixed offline dataset? The answer is yes – but with a catastrophic failure mode that requires careful handling.</p>
 <hr />
 <h2>Q-Learning: A Brief Recap</h2>
@@ -76,7 +76,7 @@
 <p>We learn $Q_\theta$ by minimizing the <strong>TD error</strong> (Temporal Difference):</p>
 <p><div class="math-display">$$\mathcal{L}_{TD}(\theta) = \mathbb{E}_{(s,a,r,s') \sim \mathcal{D}} \left[ \left( r + \gamma \max_{a'} Q_{\bar{\theta}}(s', a') - Q_\theta(s, a) \right)^{2} \right]$$</div></p>
 <p>where $Q_{\bar{\theta}}$ is a <strong>target network</strong> – a periodically updated copy of $Q_\theta$ used to stabilize training.</p>
-<p>In <strong>online RL</strong>, the agent collects new transitions by acting in the environment. When $Q_\theta$ becomes inaccurate somewhere, the agent will visit those states, get real rewards, and correct the estimate.</p>
+<p>In <strong>online RL</strong>, the agent collects new transitions by acting in the environment. When $Q_\theta$ becomes inaccurate somewhere and the overrated actions look attractive, the agent tends to try them, gets real rewards, and corrects the estimate – as far as its exploration reaches.</p>
 <p>In <strong>offline RL</strong>, the dataset $\mathcal{D}$ is fixed. There is no feedback loop.</p>
 <hr />
 <h2>The Extrapolation Error Problem</h2>
@@ -91,7 +91,7 @@
 <p>Suppose our dataset contains transitions from a chemical process. The operator always kept temperature between 380–420K. The Q-function is trained on these states.</p>
 <p>At state $s'$ near the boundary (say, 419K), the $\max_{a'}$ step might find that the Q-function predicts high reward for an OOD action such as <em>increase heating to 450K</em> – an action never taken by the operator. There's no training data to contradict this. The Q-function has generalized optimistically into that region.</p>
 <p>The Bellman update then uses this value as a target, inflating $Q(s, 419K, \text{heat})$. This propagates backward, inflating values at earlier states. The resulting policy will confidently drive the process into dangerous territory – and the Q-function will predict high rewards all the way there.</p>
-<p>This is not a corner case. It is the <strong>default behavior</strong> of Q-learning on offline data.</p>
+<p>This is not a corner case. It is the <strong>typical failure mode</strong> of Q-learning on offline data – not inevitable, but what to expect without countermeasures.</p>
 <hr />
 <h2>Formal Statement: The Performance Gap</h2>
 <p>Let $\hat{\pi}$ be the greedy policy with respect to a learned Q-function:</p>
@@ -106,12 +106,12 @@
 <hr />
 <h2>Distribution Shift: The Offline RL Version</h2>
 <p>In Chapter 1, we saw distribution shift in BC: the policy visits different states than the expert, causing compounding errors in action prediction.</p>
-<p>In offline Q-learning, the distribution shift is in <strong>action space</strong>:</p>
+<p>In offline Q-learning, the shift starts in <strong>action space</strong>:</p>
 <ul>
 <li><strong>Training distribution</strong>: $(s, a) \sim d^{{\pi_{\beta}}}(s) \cdot \pi_{\beta}(a \mid s)$ – state-action pairs from the dataset</li>
 <li><strong>Evaluation distribution</strong>: $(s, a) \sim d^{{\hat{\pi}}}(s) \cdot \hat{\pi}(a \mid s)$ – state-action pairs under the greedy policy</li>
 </ul>
-<p>The greedy policy will select actions outside the training distribution whenever the Q-function is overoptimistic there – which is exactly when no corrective training signal exists.</p>
+<p>The greedy policy will select actions outside the training distribution whenever the Q-function is overoptimistic there – which is exactly when no corrective training signal exists. It does not stay in action space: those actions lead to states the data never covered, so at deployment the state distribution shifts as well.</p>
 <p>Offline Q-learning also combines all three ingredients of what Sutton and Barto call the <strong>"deadly triad"</strong>: function approximation, bootstrapping and off-policy learning. The triad explains why errors can grow without bound once they appear; the action-space distribution shift above explains where those errors come from.</p>
 <hr />
 <h2>Empirical Demonstration</h2>

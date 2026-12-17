@@ -75,7 +75,7 @@
 <h2>The Idea</h2>
 <p>BC treats the problem as <strong>supervised learning</strong>. Forget that this is sequential decision-making. Forget rewards. Just fit a function that maps states to actions:</p>
 <p><div class="math-display">$$\pi_\theta = \arg\min_\theta \mathbb{E}_{(s,a) \sim \mathcal{D}} \left[ \mathcal{L}(\pi_\theta(s), a) \right]$$</div></p>
-<p>For <strong>continuous actions</strong> (motor torque, temperature setpoint, RPM), this is the mean squared error:</p>
+<p>For <strong>continuous actions</strong> (motor torque, temperature setpoint, RPM), this is the squared error, whose average over the data is the mean squared error:</p>
 <p><div class="math-display">$$\mathcal{L} = \| \pi_\theta(s) - a \|^2$$</div></p>
 <p>For <strong>discrete actions</strong> (valve open/close, regime selection), it is the cross-entropy – the negative log-likelihood, so minimizing it is maximum likelihood:</p>
 <p><div class="math-display">$$\mathcal{L} = -\log \pi_\theta(a \mid s)$$</div></p>
@@ -157,7 +157,7 @@
     <span class="k">return</span> <span class="n">policy</span>
 </code></pre></div>
 
-<p><strong>For stochastic policy</strong> (better for robustness), output a Gaussian:</p>
+<p><strong>A stochastic alternative</strong> to deterministic BC outputs a Gaussian:</p>
 <div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">StochasticBCPolicy</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Gaussian policy: outputs mean and log_std.</span>
@@ -217,9 +217,9 @@
 <p>In practice, for short tasks – tens of steps rather than hundreds – with a high-quality demonstrator, BC is a strong baseline that's worth trying before anything more complex. There is no sharp horizon cutoff: what matters is how quickly small errors carry the agent into unfamiliar states.</p>
 <hr />
 <h2>Why BC Fails: The Compounding Error Problem</h2>
-<p>Here is the core issue. During training, BC sees states from $d^{\pi_\beta}$ – the distribution of states the <em>behavior policy</em> visits. At test time, the learned policy $\pi_\theta$ visits a <em>different</em> distribution $d^{\pi_\theta}$.</p>
+<p>During training, BC sees states from $d^{\pi_\beta}$ – the distribution of states the <em>behavior policy</em> visits. At test time, the learned policy $\pi_\theta$ visits a <em>different</em> distribution $d^{\pi_\theta}$.</p>
 <p>Even if BC learns $\pi_\theta \approx \pi_\beta$ at every training state, small errors in action selection cause the trajectory to drift into <strong>states not seen in the dataset</strong>. At these new states, BC has no reliable predictions – and its errors there cause further drift.</p>
-<p>This is <strong>distribution shift</strong>, and it compounds over time.</p>
+<p>This is <strong>distribution shift</strong>, and it can compound over time. Stabilizing dynamics may damp small errors, but nothing in BC guarantees they will.</p>
 <h3>The Formal Bound</h3>
 <p>Ross &amp; Bagnell (2010) proved the following. Suppose BC disagrees with the expert with probability at most $\epsilon$ on the expert's own state distribution (a 0–1 imitation loss):</p>
 <p><div class="math-display">$$\mathbb{E}_{s \sim d^{\pi_\beta}} \left[ \mathbf{1}\{\pi_\theta(s) \neq \pi_\beta(s)\} \right] \leq \epsilon$$</div></p>
@@ -245,7 +245,7 @@ Testing:   s₁ → s₂' → s₃''  (small errors → unseen states → larger
 <h2>Practical Limitations for Industrial Processes</h2>
 <p>The book uses one running example throughout: a continuous asphalt coating line, where operators adjust heating and filler feed to keep temperature, filler fraction and viscosity on target. The companion code models it as a small toy environment, <code>ThermalProcessEnv</code>, which Chapters 3–9 reuse; Chapter 10 replaces it with a richer five-variable version. For such a process, with state variables (filler%, temperature, viscosity) and a 30-minute horizon, BC has specific failure modes:</p>
 <p><strong>Multi-modal behavior.</strong> Human operators make different decisions in the same state depending on context not captured in the state vector (upcoming order, maintenance schedule, fatigue). BC averages over these modes, learning a policy that is suboptimal in all of them.</p>
-<p><strong>Coverage gaps.</strong> Operators rarely explore edge cases. If a disturbance drives the process outside the normal operating band, BC has no training data for those states and produces undefined behavior.</p>
+<p><strong>Coverage gaps.</strong> Operators rarely explore edge cases. If a disturbance drives the process outside the normal operating band, BC has no training data for those states, and its actions there are unreliable.</p>
 <p><strong>No reward awareness.</strong> BC copies what the operator <em>did</em>, not what they <em>should have done</em>. If the historical data contains suboptimal decisions (manual corrections, conservative setpoints), BC faithfully imitates those mistakes.</p>
 <p><strong>No counterfactual reasoning.</strong> BC cannot answer "what would happen if RPM were 20% higher?" It predicts the action, not the outcome.</p>
 <hr />
@@ -257,7 +257,7 @@ Testing:   s₁ → s₂' → s₃''  (small errors → unseen states → larger
 <li><strong>Query the expert</strong> at those states to get correct labels $a = \pi_\beta(s)$</li>
 <li>Add $(s, a)$ to $\mathcal{D}$, go to step 1</li>
 </ol>
-<p>DAgger achieves an $\mathcal{O}(H)$ bound instead of $\mathcal{O}(H^2)$, because the policy is now trained on the states it actually visits.</p>
+<p>Under its assumptions – a no-regret learner, and a bound on how much a single wrong action can raise the expert's cost-to-go – DAgger achieves an $\mathcal{O}(H)$ bound instead of $\mathcal{O}(H^2)$, because the policy is now trained on the states it actually visits.</p>
 <p>The problem: step 3 requires <strong>querying the expert online</strong>. In industrial settings, this means asking a human operator to label states during deployment – expensive and often impractical.</p>
 <p>This is precisely why <strong>offline RL</strong> exists: we want to improve beyond BC without additional data collection.</p>
 <hr />

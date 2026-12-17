@@ -35,7 +35,7 @@ BC treats the problem as **supervised learning**. Forget that this is sequential
 
 $$\pi_\theta = \arg\min_\theta \mathbb{E}_{(s,a) \sim \mathcal{D}} \left[ \mathcal{L}(\pi_\theta(s), a) \right]$$
 
-For **continuous actions** (motor torque, temperature setpoint, RPM), this is the mean squared error:
+For **continuous actions** (motor torque, temperature setpoint, RPM), this is the squared error, whose average over the data is the mean squared error:
 
 $$\mathcal{L} = \| \pi_\theta(s) - a \|^2$$
 
@@ -134,7 +134,7 @@ def train_bc(
     return policy
 ```
 
-**For stochastic policy** (better for robustness), output a Gaussian:
+**A stochastic alternative** to deterministic BC outputs a Gaussian:
 
 ```python
 class StochasticBCPolicy(nn.Module):
@@ -205,11 +205,11 @@ In practice, for short tasks – tens of steps rather than hundreds – with a h
 
 ## Why BC Fails: The Compounding Error Problem
 
-Here is the core issue. During training, BC sees states from $d^{\pi_\beta}$ – the distribution of states the *behavior policy* visits. At test time, the learned policy $\pi_\theta$ visits a *different* distribution $d^{\pi_\theta}$.
+During training, BC sees states from $d^{\pi_\beta}$ – the distribution of states the *behavior policy* visits. At test time, the learned policy $\pi_\theta$ visits a *different* distribution $d^{\pi_\theta}$.
 
 Even if BC learns $\pi_\theta \approx \pi_\beta$ at every training state, small errors in action selection cause the trajectory to drift into **states not seen in the dataset**. At these new states, BC has no reliable predictions – and its errors there cause further drift.
 
-This is **distribution shift**, and it compounds over time.
+This is **distribution shift**, and it can compound over time. Stabilizing dynamics may damp small errors, but nothing in BC guarantees they will.
 
 ### The Formal Bound
 
@@ -253,7 +253,7 @@ The book uses one running example throughout: a continuous asphalt coating line,
 
 **Multi-modal behavior.** Human operators make different decisions in the same state depending on context not captured in the state vector (upcoming order, maintenance schedule, fatigue). BC averages over these modes, learning a policy that is suboptimal in all of them.
 
-**Coverage gaps.** Operators rarely explore edge cases. If a disturbance drives the process outside the normal operating band, BC has no training data for those states and produces undefined behavior.
+**Coverage gaps.** Operators rarely explore edge cases. If a disturbance drives the process outside the normal operating band, BC has no training data for those states, and its actions there are unreliable.
 
 **No reward awareness.** BC copies what the operator *did*, not what they *should have done*. If the historical data contains suboptimal decisions (manual corrections, conservative setpoints), BC faithfully imitates those mistakes.
 
@@ -270,7 +270,7 @@ The theoretical fix for compounding error is **DAgger** (Dataset Aggregation, Ro
 3. **Query the expert** at those states to get correct labels $a = \pi_\beta(s)$
 4. Add $(s, a)$ to $\mathcal{D}$, go to step 1
 
-DAgger achieves an $\mathcal{O}(H)$ bound instead of $\mathcal{O}(H^2)$, because the policy is now trained on the states it actually visits.
+Under its assumptions – a no-regret learner, and a bound on how much a single wrong action can raise the expert's cost-to-go – DAgger achieves an $\mathcal{O}(H)$ bound instead of $\mathcal{O}(H^2)$, because the policy is now trained on the states it actually visits.
 
 The problem: step 3 requires **querying the expert online**. In industrial settings, this means asking a human operator to label states during deployment – expensive and often impractical.
 

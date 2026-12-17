@@ -54,6 +54,7 @@ LANG = {
                subtitle="Practical notes on offline deep reinforcement learning",
                title_tex="title.tex", cover="cover.svg", cover_label="Cover",
                site=f"{SITE}/offline-rl-book/", about="About this book", toc="Contents",
+               appendix="Appendix",
                date=lambda d: d.strftime("%B %-d, %Y"),
                rights=["Version {version}", "Text and figures: CC BY 4.0. Code: MIT.",
                        "Free online: <{site}>", "Source and code: <https://github.com/corba777/offline-rl-book>",
@@ -62,6 +63,9 @@ LANG = {
                subtitle="Практические заметки об offline deep RL",
                title_tex="title_ru.tex", cover="cover_ru.svg", cover_label="Обложка",
                site=f"{SITE}/offline-rl-book/ru/", about="Об этой книге", toc="Содержание",
+               appendix="Приложение",
+               landmarks={"Title Page": "Титульная страница", "Cover": "Обложка",
+                          "Table of Contents": "Содержание"},
                date=lambda d: f"{d.day} {RU_MONTHS[d.month - 1]} {d.year} г.",
                rights=["Версия {version}", "Текст и рисунки: CC BY 4.0. Код: MIT.",
                        "Бесплатно онлайн: <{site}>", "Исходники и код: <https://github.com/corba777/offline-rl-book>",
@@ -401,6 +405,28 @@ def about_text(lang="en"):
     return "\n\n".join(paras).replace("~--", "\u00a0–").replace("--", "–")
 
 
+def letter_headings(md, letter, label):
+    """Unnumbered headings with appendix numbers written in: # Appendix A. Title, ## A.1 Title."""
+    counts, out, fence = [0, 0], [], False
+    for line in md.split("\n"):
+        if line.startswith("```"):
+            fence = not fence
+        m = None if fence else re.match(r"^(#{1,3}) (.*?)(?: \{([^}]*)\})?\s*$", line)
+        if m and "unnumbered" not in (m.group(3) or ""):
+            level, title, attrs = len(m.group(1)), m.group(2), (m.group(3) or "").strip()
+            if level == 1:
+                number = f"{label} {letter}."
+            elif level == 2:
+                counts = [counts[0] + 1, 0]
+                number = f"{letter}.{counts[0]}"
+            else:
+                counts[1] += 1
+                number = f"{letter}.{counts[0]}.{counts[1]}"
+            line = f"{m.group(1)} {number}\u00a0{title} {{{(attrs + ' ').lstrip()}.unnumbered}}"
+        out.append(line)
+    return "\n".join(out)
+
+
 def build_epub(out, lang="en"):
     """EPUB 3 of one edition: same chapters, MathML for formulas, SVG figures."""
     L = LANG[lang]
@@ -414,6 +440,11 @@ def build_epub(out, lang="en"):
                     str(COVERS / L["cover"])], check=True)
     parts = [preprocess(rel.read_text(encoding="utf-8"), figdir, chapter_id(rel), epub=True, lang=lang)
              for rel in chapters(lang)]
+    # pandoc numbers every chapter, so the appendices would continue as 14-16. Number them by
+    # hand with letters, as \appendix does in the PDF: "Appendix A. ...", A.1, A.1.1.
+    letters = {"appendix.md": "A", "appendix_b.md": "B", "appendix_c.md": "C"}
+    parts = [letter_headings(md, letters[rel.name], L["appendix"]) if rel.name in letters else md
+             for md, rel in zip(parts, chapters(lang))]
     # Same text as "About this book" in the Leanpub PDF, right after the title page.
     parts.insert(0, f"# {L['about']} {{.unnumbered .unlisted}}\n\n" + about_text(lang))
     (out / "book.md").write_text("\n\n".join(parts), encoding="utf-8")
@@ -440,7 +471,26 @@ rights: |
         "--math-method=mathml", "--toc", "--toc-depth=2", "--number-sections", "--split-level=1",
         "--syntax-highlighting=tango", "--css", str(HERE / "epub.css"), "--epub-cover-image", "cover.png",
     ], cwd=out, check=True)
+    if L.get("landmarks"):
+        relabel_epub(out / "offline-rl-book.epub", L["landmarks"])
     print(f"EPUB: {out / 'offline-rl-book.epub'}")
+
+
+def relabel_epub(path, labels):
+    """pandoc writes the EPUB landmarks (Title Page, Cover, Table of Contents) in English
+    whatever the language; rewrite them. The mimetype entry stays first and uncompressed."""
+    import zipfile
+    tmp = path.with_suffix(".tmp")
+    with zipfile.ZipFile(path) as src, zipfile.ZipFile(tmp, "w") as dst:
+        for info in src.infolist():
+            data = src.read(info.filename)
+            if info.filename.endswith(("nav.xhtml", "content.opf")):
+                text = data.decode("utf-8")
+                for en, local in labels.items():
+                    text = text.replace(f">{en}</a>", f">{local}</a>").replace(f'title="{en}"', f'title="{local}"')
+                data = text.encode("utf-8")
+            dst.writestr(info, data, compress_type=info.compress_type)
+    tmp.replace(path)
 
 
 if __name__ == "__main__":

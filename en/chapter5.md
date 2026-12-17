@@ -452,7 +452,7 @@ Here is how to read it. BC matches the clean PID almost exactly: the noise in th
 
 ## Limitations
 
-**Cannot improve on the best action seen in a state.** At any single state, IQL's policy imitates a weighted set of dataset actions, so it cannot invent a better action there. Across states it can still stitch: Q is learned with TD, so good segments of different trajectories combine. Two caveats remain. The weighted MSE averages the weighted actions, and when several distinct good actions exist, that average may be an action nobody took – an OOD action. CQL and model-based methods (Chapter 8) can in principle extrapolate further, at a corresponding risk.
+**Cannot deliberately improve on the best action seen in a state.** At any single state, IQL's policy imitates a weighted set of dataset actions, so it has no mechanism for finding a better action there. That is not the same as staying inside the data: IQL avoids evaluating unseen actions while it learns values, but the extracted policy is not guaranteed to stay within the dataset's support. Across states it can still stitch: Q is learned with TD, so good segments of different trajectories combine. Two caveats remain. The weighted MSE averages the weighted actions, and when several distinct good actions exist, that average may be an action nobody took – an OOD action. CQL and model-based methods (Chapter 8) can in principle extrapolate further, at a corresponding risk.
 
 **Two hyperparameters to tune.** $\tau$ and $\beta$ interact. A higher $\tau$ raises $V$ and therefore lowers $A = Q - V$, so fewer actions keep a positive advantage; $\beta$ then sets how sharply those few are preferred. Tuning the pair takes more effort than tuning CQL's single $\alpha$.
 
@@ -466,11 +466,11 @@ Here is how to read it. BC matches the clean PID almost exactly: the noise in th
 |---|---|
 | Data required | $(s, a, r, s')$ with rewards |
 | Core idea | Expectile regression for $V(s)$; TD with $V(s')$; AWR policy |
-| OOD queries | Never – fully in-sample |
+| OOD queries | Never during value learning; the extracted policy can still output unseen actions |
 | Theoretical backing | Implicit pessimism via $V$ trained on dataset actions |
 | Key hyperparameters | $\tau$ (expectile, 0.5–0.9) and $\beta$ (AWR temperature) |
 | Compared to CQL | More stable; no OOD sampling; deterministic policy |
-| Limitation | Cannot extrapolate beyond dataset actions |
+| Limitation | No mechanism to find actions better than the logged ones |
 
 IQL represents the cleanest solution to offline RL among the model-free methods: the pessimism is structural – baked into the architecture – rather than algorithmic. It is the method of choice when training stability matters more than aggressive improvement over the behavior policy.
 

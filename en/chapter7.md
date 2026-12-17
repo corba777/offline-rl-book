@@ -151,7 +151,7 @@ Training loop: sample a batch from `ChunkDataset`; forward pass; loss = MSE(pred
 
 **Conditioning sensitivity.** Performance depends on the choice of $R^*$ at test time. If $R^*$ is too low, the model behaves conservatively; if too high, it may hallucinate. Return normalization and percentile-based $R^*$ help but are hyperparameters.
 
-**No theoretical guarantee.** DT does not provide a lower bound or safety guarantee. It is a powerful and flexible sequence model that avoids extrapolation by construction but does not have the same formal guarantees as CQL or MOPO.
+**No theoretical guarantee.** DT does not provide a lower bound or safety guarantee. It is a powerful and flexible sequence model that avoids Bellman extrapolation over action values by construction, but for an unfamiliar combination of history and target return it is still a neural network that can output an out-of-distribution action, and it does not have the same formal guarantees as CQL or MOPO.
 
 **Stochastic environments.** Return-conditioning has a deeper problem when outcomes are noisy, as in most industrial processes. A high return in the logs may reflect luck – a favorable disturbance – rather than good actions, so conditioning on a high return teaches the model to imitate whatever happened to precede lucky outcomes (Paster et al., 2022). Brandfonbrener et al. (2022) characterize when return-conditioned supervised learning can work at all, and Dichotomy of Control (Yang et al., 2023) conditions on a latent that separates what the agent controls from what it does not.
 
@@ -168,7 +168,7 @@ Training loop: sample a batch from `ChunkDataset`; forward pass; loss = MSE(pred
 | Key hyperparameters | Context length, target return $R^*$, return normalization |
 | Implementation | Transformer (GPT-style, causal mask) |
 
-Decision Transformers offer a clean alternative to value-based offline RL: no Bellman backup, no extrapolation over actions, and a single supervised objective. They are well-suited to settings where you have long trajectories, multi-task or diverse data, and existing sequence-model infrastructure. For continuous control on a single task – especially when you want conservative value estimates (CQL's lower bound), fully in-sample updates (IQL), or uncertainty-aware synthetic data – CQL and IQL (Chapters 4–5) and model-based methods (Chapter 8) remain the default choice.
+Decision Transformers offer a clean alternative to value-based offline RL: no Bellman backup, no extrapolation of action values, and a single supervised objective. They are well-suited to settings where you have long trajectories, multi-task or diverse data, and existing sequence-model infrastructure. For continuous control on a single task – especially when you want conservative value estimates (CQL's lower bound), fully in-sample updates (IQL), or uncertainty-aware synthetic data – CQL and IQL (Chapters 4–5) and model-based methods (Chapter 8) remain the default choice.
 
 Chapter 8 turns to **model-based** offline RL: learning a dynamics model and using it to generate synthetic data with uncertainty-aware penalties (MOPO, MOReL).
 

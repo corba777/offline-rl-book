@@ -307,8 +307,9 @@ class CQLAgent:
     rises while the penalty exceeds the target and falls once it is below.
     The penalty is the importance-sampled log-integral of exp Q over the action
     box minus Q on dataset actions, so a Q-function that is flat in the action
-    equals d*log 2 (1.39 for d=2), and values below that mean Q already peaks
-    at the logged actions. A target can only be met if it lies in the range
+    equals d*log 2 (1.39 for d=2), and values below that mean Q prefers the
+    logged actions in aggregate (a narrow high-Q region outside the data can
+    remain). A target can only be met if it lies in the range
     the penalty actually reaches as alpha varies, which is task-dependent and
     can be narrow: choose target_cql from the penalty observed with a fixed
     alpha, and check that alpha settles. If alpha drifts in one direction for

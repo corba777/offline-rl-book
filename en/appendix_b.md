@@ -56,7 +56,7 @@ An agent that usually works and occasionally fails catastrophically has no singl
 
 ## Heavy-Tailed Returns and Robust Statistics
 
-The reason the mean cannot serve alone is arithmetic. Suppose an agent returns about −2 on 95% of seeds and −224 on the other 5%. Its expected return is $0.95 \cdot (-2) + 0.05 \cdot (-224) = -13.1$. But the chance that ten seeds contain no failure at all is $0.95^{10} = 0.60$. In six experiments out of ten, every seed lands near −2, the sample mean is near −2, and a narrow interval around it excludes the true mean of −13.1. In the other four, one failing seed drags the mean down and inflates the interval. No interval over ten seeds can fix this: the information about a 5% event is simply not in most samples of ten.
+Strictly, a bounded return is not heavy-tailed in the probabilist's sense; what RL papers loosely call a heavy tail is, here, a strongly skewed mixture with rare catastrophic outcomes. The reason the mean cannot serve alone is arithmetic. Suppose an agent returns about −2 on 95% of seeds and −224 on the other 5%. Its expected return is $0.95 \cdot (-2) + 0.05 \cdot (-224) = -13.1$. But the chance that ten seeds contain no failure at all is $0.95^{10} = 0.60$. In six experiments out of ten, every seed lands near −2, the sample mean is near −2, and a narrow interval around it excludes the true mean of −13.1. In the other four, one failing seed drags the mean down and inflates the interval. No interval over ten seeds can fix this: the information about a 5% event is simply not in most samples of ten.
 
 The **interquartile mean** – the mean of the middle half, the middle six of ten seeds – answers "how well does it usually do" well because it ignores the tails. The median does the same with even less efficiency. For the same reason both say nothing about failures, which are exactly the tail. A safeguard such as HALT exists to prevent failures, so judging it by IQM alone would miss its purpose; judging it by the mean alone lets one seed decide the verdict. Hence the three estimands, reported side by side. (With ten seeds, "the middle half" follows the convention of `scipy.stats.trim_mean(x, 0.25)` and of rliable: the number of seeds cut from each end is rounded down, so two of ten go from each side and six remain – strictly a 20% trim.)
 
@@ -109,7 +109,7 @@ The two failure rates differ by $(p_{11} + p_{10}) - (p_{11} + p_{01}) = p_{10} 
 
 $$p_{\text{two-sided}} = 2 \cdot 0.5^3 = 0.25, \qquad p_{\text{one-sided}} = 0.125.$$
 
-The observed difference in failure rates, $(n_{10} - n_{01})/n = 3/20 = 15$ points, looks substantial; the test says it could easily be chance. The same conditional view gives an interval: the exact Clopper–Pearson interval for $\theta$ from 3 of 3 is [0.29, 1.00], and it contains $1/2$. An interval for the difference $p_{10} - p_{01}$ itself also exists (Newcombe, 1998), but with three discordant seeds it says the same thing less directly.
+The observed difference in failure rates, $(n_{10} - n_{01})/n = 3/20 = 0.15$, or 15 percentage points, looks substantial; the test says it could easily be chance. The same conditional view gives an interval: the exact Clopper–Pearson interval for $\theta$ from 3 of 3 is [0.29, 1.00], and it contains $1/2$. An interval for the difference $p_{10} - p_{01}$ itself also exists (Newcombe, 1998), but with three discordant seeds it says the same thing less directly.
 
 The arithmetic also shows a hard limit: with fewer than six discordant seeds, an exact two-sided McNemar test cannot reach $p < 0.05$ however lopsided they are ($2 \cdot 0.5^5 = 0.0625$). Appendix C turns this into a seed budget.
 
@@ -130,7 +130,7 @@ Chapter 10's constraint penalty is the textbook case. On the Markov state, CQL r
 The rules for paired data:
 
 - **Intervals** on the per-seed differences: a $t$-interval when neither agent has a failing seed, otherwise the difference of IQMs with a bootstrap that **resamples seeds jointly** – the same seed indices for both agents. Resampling the two agents independently throws the pairing away.
-- **Wins** can be counted with the exact **sign test**. Its null hypothesis is not "no difference" in general but that a positive difference is as likely as a negative one – the median of the per-seed differences is zero. Seven wins of ten give $p = 0.34$ – not evidence of anything on its own.
+- **Wins** can be counted with the exact **sign test**. Its null hypothesis is not "no difference" in general but that a positive difference is as likely as a negative one – the median of the per-seed differences is zero. Seeds with a zero difference are dropped, and the test is conditional on the rest. Seven wins of ten give $p = 0.34$ – not evidence of anything on its own.
 - The **median paired difference** is a robust companion to the mean difference when a seed or two misbehave.
 
 One trap deserves its own line. For robust statistics, the summary of the differences is not the difference of the summaries:
@@ -155,7 +155,7 @@ The IQM deliberately ignores the tail, and the failure count reduces the tail to
 | HALT $p_{99}$, data $\kappa$ | −4.7 | −4.2 | −2.2 | −2.2 |
 | CQL, $\alpha = 0.1$ | −2.7 | −2.7 | −2.5 | −2.5 |
 
-The table says something the IQM column does not: CQL has the best worst case even where it does not have the best typical return. With twenty seeds, "the worst 10%" is two seeds, so such summaries are descriptions of the sample, with no useful interval. They belong next to the three estimands, not instead of them.
+The table says something the IQM column does not: CQL has the best worst case even where it does not have the best typical return. With twenty seeds, "the worst 10%" is two seeds, so such summaries – the mean of the worst two is a sample estimate of the 10% CVaR – describe the sample, with no useful interval. They belong next to the three estimands, not instead of them.
 
 ---
 

@@ -86,7 +86,7 @@ where $\mu$ is a proposal distribution. In practice, $\mu$ is either uniform ove
 
 $$\log \mathbb{E}_{a \sim \pi_\theta} \left[ \frac{\exp Q(s,a)}{\pi_\theta(a|s)} \right] \approx \log \frac{1}{N} \sum_{i=1}^N \frac{\exp Q(s, a_i)}{\pi_\theta(a_i|s)} = \text{logsumexp}_i \left[ Q(s, a_i) - \log \pi_\theta(a_i|s) \right] + \text{const}$$
 
-This is why the code subtracts `log_pi` from `q_pi` before the logsumexp: subtracting $\log \pi_\theta(a|s)$ implements the importance weight correction. Without it, we would be approximating $\mathbb{E}_{\pi_\theta}[Q]$ (a plain Monte Carlo average), not $\log \sum_a \exp Q$ (the soft-maximum that CQL requires). The uniform samples need the same correction. Their density on $[-1,1]^d$ is $2^{-d}$, so the code adds $d \log 2$ to their Q-values. A constant shift would be harmless if uniform samples were used alone, but here the two proposals are averaged: without the correction the uniform term estimates $\log \int e^{Q}\,da - d \log 2$ while the policy term estimates $\log \int e^{Q}\,da$, which silently changes their relative weight. The unit tests in `code/test_cql_td3bc.py` check the estimator against a closed-form integral.
+This is why the code subtracts `log_pi` from `q_pi` before the logsumexp: subtracting $\log \pi_\theta(a|s)$ implements the importance weight correction. Without it, the logsumexp over policy samples would estimate $\log \mathbb{E}_{a \sim \pi_\theta}[e^{Q(s,a)}]$ – a soft maximum weighted by where the policy puts its mass – rather than $\log \int e^{Q(s,a)}\,da$, the soft maximum over the whole action box that CQL requires. The uniform samples need the same correction. Their density on $[-1,1]^d$ is $2^{-d}$, so the code adds $d \log 2$ to their Q-values. A constant shift would be harmless if uniform samples were used alone, but here the two proposals are averaged: without the correction the uniform term estimates $\log \int e^{Q}\,da - d \log 2$ while the policy term estimates $\log \int e^{Q}\,da$, which silently changes their relative weight. The unit tests in `code/test_cql_td3bc.py` check the estimator against a closed-form integral. One property of the estimator is worth keeping in mind: the average of the weighted samples is an unbiased estimate of $Z = \int e^{Q}\,da$, but its logarithm is not. By Jensen's inequality $\mathbb{E}[\log \hat Z] \le \log Z$, so with few samples the estimated penalty is biased downward.
 
 ### The Theoretical Guarantee
 
@@ -297,7 +297,9 @@ $\alpha$ is the most important hyperparameter in CQL. It controls the trade-off 
 | $\alpha = 0$ | Standard SAC – no conservatism, OOD exploitation |
 | $\alpha$ small (0.1–1.0) | Mild conservatism – allows some policy improvement |
 | $\alpha$ large (5–10) | Strong conservatism – policy stays close to $\pi_\beta$ |
-| $\alpha \to \infty$ | Equivalent to Behavioral Cloning |
+| $\alpha \to \infty$ | Strongly constrained to the behavior policy, but not equivalent to BC in general |
+
+The last row deserves a word. As $\alpha$ grows, the penalty dominates the TD loss, and the penalty alone is minimized by $Q(s,a) = \log \pi_\beta(a \mid s) + c(s)$. The SAC actor with entropy coefficient $\alpha_{\text{ent}}$ then tends to $\pi(a \mid s) \propto \pi_\beta(a \mid s)^{1/\alpha_{\text{ent}}}$ – the behavior policy only when $\alpha_{\text{ent}} = 1$, and a sharper version of it for the `alpha_ent = 0.1` used here. Deterministic BC trained with MSE is different again: with several modes in the data it returns their average (Chapter 13).
 
 **Automated $\alpha$ tuning.** CQL can tune $\alpha$ automatically using a Lagrangian approach. We want the CQL penalty to be at most some target threshold $\tau$:
 
@@ -322,7 +324,7 @@ with torch.no_grad():
     log_alpha_cql.clamp_(np.log(1e-3), np.log(1e3))   # keep α in a sane range
 ```
 
-**What $\tau$ means, and why it is easy to get wrong.** The penalty is the log-integral of $\exp Q$ over the action box minus $Q$ on the logged actions. For a $Q$ that does not depend on the action it equals $d \log 2$ ($1.39$ for $d = 2$); values below that mean $Q$ already peaks at the logged actions. Two consequences follow. First, $\tau$ has no scale-free meaning: it depends on the action dimension, on the reward scale and on how sharply the true $Q$ varies with the action. Thresholds from papers do not transfer either: the reference implementation multiplies the penalty by `min_q_weight` $w$ and omits the $-\log N$ normalization over its $N = 30$ samples, so its $\tau_{\text{ref}}$ corresponds to $\tau_{\text{ref}}/w - \log 30$ here – its AntMaze setting $\tau_{\text{ref}} = 5$, $w = 5$ becomes about $-2.4$. Second, and more important, a target is reachable only if it lies in the range the penalty actually covers as $\alpha$ varies, and that range can be narrow.
+**What $\tau$ means, and why it is easy to get wrong.** The penalty is the log-integral of $\exp Q$ over the action box minus $Q$ on the logged actions. For a $Q$ that does not depend on the action it equals $d \log 2$ ($1.39$ for $d = 2$); values below that mean that, in aggregate, $Q$ prefers the logged actions. Only in aggregate: the log-integral can stay small while a narrow region outside the data carries a high $Q$, and uniform samples in a high-dimensional action box easily miss such a peak. Two consequences follow. First, $\tau$ has no scale-free meaning: it depends on the action dimension, on the reward scale and on how sharply the true $Q$ varies with the action. Thresholds from papers do not transfer either: the reference implementation multiplies the penalty by `min_q_weight` $w$ and omits the $-\log N$ normalization over its $N = 30$ samples, so its $\tau_{\text{ref}}$ corresponds to $\tau_{\text{ref}}/w - \log 30$ here – its AntMaze setting $\tau_{\text{ref}} = 5$, $w = 5$ becomes about $-2.4$. Second, and more important, a target is reachable only if it lies in the range the penalty actually covers as $\alpha$ varies, and that range can be narrow.
 
 On the thermal task it is very narrow. Over 40 epochs, with $\alpha$ fixed at 1 the penalty settles at $0.14$; the same agent with auto-tuning reaches $0.13$ when $\alpha$ climbs to $3.4$ and $0.16$ when $\alpha$ falls to $0.3$, and after 120 epochs with $\alpha \approx 0.02$ it is still only $0.19$. The likely reason is that the true $Q$ here already varies with the action, so that variation, rather than conservatism, sets most of the penalty. Any target below about $0.13$ – including the formerly default $-2$ – makes $\alpha$ rise for the whole run; a target above about $0.16$ makes it fall towards plain SAC, at least within any training run of practical length. Neither is an equilibrium. Because Adam takes steps of roughly constant size, $\alpha$ then moves at a fixed rate in $\log \alpha$, and its final value is set by the length of training, not by the data. Returns barely differed in this experiment ($-1.9$ to $-2.1$ on one seed), which is itself a warning: the tuning looked harmless while doing nothing.
 
@@ -390,7 +392,7 @@ Five runs give a coarse map of the reward–conservatism tradeoff.
 |---|---|---|
 | Policy ≈ BC, no improvement | $\alpha$ too large – Q suppressed everywhere | Reduce by 5–10× |
 | Q-values diverge | $\alpha$ too small – OOD not controlled | Increase by 2–5× |
-| CQL penalty near zero or negative | Conservatism saturated: out-of-data values already sit below the data | Do not raise $\alpha$; if the policy ≈ BC, lower it |
+| CQL penalty near zero or negative | Conservatism likely saturated: in aggregate, out-of-data values sit below the data (a narrow high-$Q$ region may remain) | Do not raise $\alpha$; if the policy ≈ BC, lower it; check $Q$ at the policy's own actions |
 | CQL penalty >> TD loss | $\alpha$ too large or reward scale issue | Normalize rewards; reduce $\alpha$ |
 
 ### Typical values by data type
@@ -441,7 +443,7 @@ TD3+BC is a good starting point for deterministic policies. CQL is more principl
 
 **Use Double-Q.** Always use two Q-networks and take the minimum. This reduces overestimation independent of CQL – they complement each other.
 
-**Monitor the CQL penalty.** Log the gap between the soft maximum over actions and $Q$ at dataset actions. A large or growing gap means some actions outside the data still look better than the data, and $\alpha$ may be too small. A gap near zero or below means out-of-data values are already pushed under the data; raising $\alpha$ further mostly makes the policy more BC-like.
+**Monitor the CQL penalty.** Log the gap between the soft maximum over actions and $Q$ at dataset actions. A large or growing gap means some actions outside the data still look better than the data, and $\alpha$ may be too small. A gap near zero or below means that, in aggregate, out-of-data values are already pushed under the data; raising $\alpha$ further mostly makes the policy more BC-like. The gap is an aggregate, though: it does not rule out a narrow region of high $Q$ outside the data, so also log $Q$ at the actions the policy actually chooses.
 
 **Industrial data tip.** If your dataset has multiple operating regimes (e.g., stopped/slow/fast in a coating process), consider training separate CQL agents per regime or adding regime as a state feature. A single CQL agent averaging over regimes will be conservative in all of them and may underperform in each.
 

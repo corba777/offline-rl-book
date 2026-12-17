@@ -14,7 +14,7 @@ permalink: "/offline-rl-book/en/chapter2/"
 
 # Chapter 2: The Offline RL Problem
 
-> *"The value function is an optimist. Given the chance, it will assign infinite value to actions it has never seen – and that is precisely the problem."*
+> *"The value function is an optimist. Given the chance, it will overrate actions it has never seen – and that is precisely the problem."*
 
 ---
 
@@ -24,7 +24,7 @@ Behavioral cloning ignores rewards. It copies what the expert did, not what the 
 
 The natural next step: use the reward signal. If we have a dataset of transitions $(s, a, r, s')$, we can try to learn a policy that **maximizes cumulative reward** – not just imitates observed behavior. This is the promise of offline RL.
 
-The tool that makes online RL work is **Q-learning**: learn a value function $Q(s, a)$ that estimates the expected future reward of taking action $a$ in state $s$, then act greedily with respect to it.
+One of the foundational tools of online RL is **Q-learning**: learn a value function $Q(s, a)$ that estimates the expected future reward of taking action $a$ in state $s$, then act greedily with respect to it.
 
 The question: can we apply Q-learning to a fixed offline dataset? The answer is yes – but with a catastrophic failure mode that requires careful handling.
 
@@ -46,7 +46,7 @@ We learn $Q_\theta$ by minimizing the **TD error** (Temporal Difference):
 
 where $Q_{\bar{\theta}}$ is a **target network** – a periodically updated copy of $Q_\theta$ used to stabilize training.
 
-In **online RL**, the agent collects new transitions by acting in the environment. When $Q_\theta$ becomes inaccurate somewhere, the agent will visit those states, get real rewards, and correct the estimate.
+In **online RL**, the agent collects new transitions by acting in the environment. When $Q_\theta$ becomes inaccurate somewhere and the overrated actions look attractive, the agent tends to try them, gets real rewards, and corrects the estimate – as far as its exploration reaches.
 
 In **offline RL**, the dataset $\mathcal{D}$ is fixed. There is no feedback loop.
 
@@ -80,7 +80,7 @@ At state $s'$ near the boundary (say, 419K), the $\max_{a'}$ step might find tha
 
 The Bellman update then uses this value as a target, inflating $Q(s, 419K, \text{heat})$. This propagates backward, inflating values at earlier states. The resulting policy will confidently drive the process into dangerous territory – and the Q-function will predict high rewards all the way there.
 
-This is not a corner case. It is the **default behavior** of Q-learning on offline data.
+This is not a corner case. It is the **typical failure mode** of Q-learning on offline data – not inevitable, but what to expect without countermeasures.
 
 ---
 
@@ -114,12 +114,12 @@ The crucial asymmetry: **the error that matters is measured under $d^{\hat{\pi}}
 
 In Chapter 1, we saw distribution shift in BC: the policy visits different states than the expert, causing compounding errors in action prediction.
 
-In offline Q-learning, the distribution shift is in **action space**:
+In offline Q-learning, the shift starts in **action space**:
 
 - **Training distribution**: $(s, a) \sim d^{{\pi_{\beta}}}(s) \cdot \pi_{\beta}(a \mid s)$ – state-action pairs from the dataset
 - **Evaluation distribution**: $(s, a) \sim d^{{\hat{\pi}}}(s) \cdot \hat{\pi}(a \mid s)$ – state-action pairs under the greedy policy
 
-The greedy policy will select actions outside the training distribution whenever the Q-function is overoptimistic there – which is exactly when no corrective training signal exists.
+The greedy policy will select actions outside the training distribution whenever the Q-function is overoptimistic there – which is exactly when no corrective training signal exists. It does not stay in action space: those actions lead to states the data never covered, so at deployment the state distribution shifts as well.
 
 Offline Q-learning also combines all three ingredients of what Sutton and Barto call the **"deadly triad"**: function approximation, bootstrapping and off-policy learning. The triad explains why errors can grow without bound once they appear; the action-space distribution shift above explains where those errors come from.
 
