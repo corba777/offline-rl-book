@@ -322,6 +322,14 @@ Body (Safe Offline RL): "**Conservative Safety Critics** (Le Cleac'h et al., 202
 
 ---
 
+## ✅ AC. Ch. 9 – EN and RU were different redactions; primal-dual code priced the wrong policy *(fixed)*
+
+**Was:** RU had Theorem 9.1 (price of a soft penalty), Proposition 9.2, a full CMDP/Lagrangian part with Theorem 9.3 and proofs 9.A–9.C; EN had "Choosing λ", the hybrid formalization, projection, the coverage diagnostic and "Further Directions" instead. Errors found while merging: Proposition 9.2 and its sketch claimed $\operatorname{Var}(f^* - f_{phys}) < \operatorname{Var}(f^*)$ whenever the two are positively correlated (it needs $2\operatorname{Cov} > \operatorname{Var}(f_{phys})$); Theorem 9.1 did not say that "feasible" means zero violation along trajectories; "the minimax gives the exact constrained optimum" ignored that the optimal policy may need to randomize and that the constraint holds only in expectation; the LP in 9.C mixed the occupancy measure $d$ with the budgets $d_i$ and dropped the $(1-\gamma)$ scaling; RU "Combining the approaches" said the Lagrangian enforces constraints "unconditionally". In code, `LagrangianPolicyOptimizer.dual_step` evaluated $Q_C$ at the logged actions – the behavior policy's cost, not the current policy's.
+
+**Now (EN + RU, one structure):** both editions carry Theorem 9.1 (stated for zero violation) with proof 9.A, Theorem 9.2 (strong duality, with the randomization and in-expectation caveats, Paternain et al. under Slater) with a corrected LP sketch 9.B, projection, primal-dual updates with the offline caveats (cost critic must be pessimistic upward), the hybrid formalization, the coverage diagnostic, the merged "When Physics Helps Most" table and "Further Directions". Proposition 9.2 is replaced by an exact statement: the hybrid's error is the residual's error on $f^* - f_{phys}$. "Respects physics exactly" (E1 above) is softened to "starts from physics". Code: `dual_step(states)` samples the current policy's actions; the demo now runs three primal-dual steps; docstrings follow the new numbering. Snippet names match the code (`first_order_constraint`, `make_first_order_physics`, `diagnose_physics_coverage`).
+
+---
+
 ## ✅ Batch fix (review pass, 2026-06)
 
 | Item | Fix applied |

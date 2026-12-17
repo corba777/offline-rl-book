@@ -68,58 +68,44 @@
 <p>В главах 4–8 мы рассматривали мир как black-box: на вход подаются состояние и действие, на выход приходит следующее состояние, а нейронные сети сами разбираются с остальным. Для эталонных задач вроде MuJoCo это работает – данных достаточно, и никаких жёстких физических законов модель соблюдать не обязана.</p>
 <p>Промышленные процессы устроены иначе – по трём причинам.</p>
 <p><strong>Данных мало и они узкие.</strong> Производственная линия намеренно работает в небольшой части своего теоретически допустимого операционного диапазона. Полугодовые логи нормальной работы могут почти не содержать примеров вблизи физических ограничений. Любая модель, делающая выводы об этих граничных зонах, занимается экстраполяцией без корректирующего сигнала.</p>
-<p><strong>Физические законы частично известны.</strong> Инженеры знают многое: закон сохранения массы и энергии, термодинамические соотношения, транспортные задержки, динамику первого порядка с измеренными постоянными времени. Эти знания несовершенны – реальные системы имеют неизмеренные возмущения, стареющее оборудование, вариацию состава, – но они далеко не нулевые.</p>
+<p><strong>Физические законы частично известны.</strong> Инженеры знают многое: закон сохранения массы и энергии, термодинамические соотношения, транспортные задержки, динамику первого порядка с измеренными постоянными времени. Эти знания несовершенны – реальные системы имеют неизмеренные возмущения, стареющее оборудование, вариацию состава, – но они далеко не нулевые. Игнорировать их – значит выбрасывать бесплатный источник информации.</p>
 <p><strong>Нарушение ограничений обходится дорого.</strong> Политика, нарушающая баланс масс, может задать невозможную уставку. Динамическая модель, предсказывающая снижение температуры при подводе тепла, породит управляющую политику, которая активно навредит процессу. В отличие от среды-симулятора, где плохое действие просто даёт низкую награду, нарушение физического ограничения может быть необратимым.</p>
 <p>Physics-informed offline RL использует известную структуру в трёх местах:</p>
 <ol>
-<li><strong>Формирование награды</strong> – физические ограничения кодируются как штрафы в сигнале награды</li>
-<li><strong>Гибридная динамическая модель</strong> – вместо black-box ансамбля используется модель, в точности соблюдающая известную физику и обучающая остаток (residual) по данным</li>
-<li><strong>Оптимизация политики с ограничениями</strong> – жёсткие ограничения встраиваются в целевую функцию политики через двойственность Лагранжа</li>
+<li><strong>Формирование награды</strong> – физические ограничения кодируются как мягкие штрафы в сигнале награды</li>
+<li><strong>Гибридная динамическая модель</strong> – вместо black-box ансамбля используется модель, которая исходит из известной физики и обучает остаток (residual) по данным</li>
+<li><strong>Оптимизация политики с ограничениями</strong> – проекция для пределов, которые должны выполняться на каждом шаге, и двойственность Лагранжа для бюджетов на ожидаемую стоимость</li>
 </ol>
 <p>Каждый подход – это слой поверх алгоритмов из глав 4–8, а не их замена.</p>
 <hr />
 <h2>Часть I: Физика как формирование награды</h2>
 <h3>Идея</h3>
-<p>Самый простой способ привнести физику в offline RL: добавлять штраф к награде каждый раз, когда агент нарушает известное ограничение. Это не требует никаких изменений в самом RL-алгоритме – только модифицированная функция награды.</p>
+<p>Самый простой способ привнести физику в offline RL: добавлять штраф к награде каждый раз, когда агент нарушает известное ограничение. Это работает с <em>любым</em> алгоритмом offline RL – CQL, IQL, MOPO – и не требует никаких изменений в нём самом, только модифицированной функции награды.</p>
 <p>Для ограничения $g(s, a, s') \leq 0$ (большее значение = более серьёзное нарушение) определим <strong>штрафную награду</strong>:</p>
 <p><div class="math-display">$$\tilde{r}(s, a, s') = r(s, a) - \lambda \cdot \max\!\bigl(0,\; g(s, a, s')\bigr)$$</div></p>
-<p>$\max(0, \cdot)$ активирует штраф только при нарушении ограничения. Внутри допустимой области награда не меняется. $\lambda > 0$ регулирует, насколько дорогостоящими будут нарушения.</p>
-<p>Это превращает исходную <strong>ограниченную MDP (CMDP)</strong> – максимизировать награду при соблюдении ограничений – в стандартную неограниченную MDP с модифицированной наградой, которую любой offline RL-алгоритм может решить напрямую.</p>
+<p>$\max(0, \cdot)$ активирует штраф только при нарушении ограничения. Внутри допустимой области награда не меняется. $\lambda > 0$ регулирует, насколько дорогостоящими будут нарушения. Штраф превращает задачу с ограничением – максимизировать награду, соблюдая ограничение, – в обычную MDP с модифицированной наградой, которую любой offline RL-алгоритм может решить напрямую. Чего стоит это удобство, разобрано в следующем подразделе.</p>
 <p>Одни и те же функции ограничений встречаются в этой и следующей главе в двух ролях, и их полезно различать. Применённые к залогированным или синтетическим переходам как <strong>штраф в награде</strong>, они удерживают <em>политику</em> от того, чтобы вести процесс к недопустимым состояниям. Применённые к предсказаниям обученной модели динамики, те же функции проверяют, физически ли согласована <em>модель</em>; там они работают как функция потерь или диагностика, а не как награда. Границы и законы сохранения годятся для обеих ролей. Проверки монотонности и согласованности с динамикой первого порядка относятся в основном к модели: на реальных логах они отмечают переходы, которые простая физика не объясняет.</p>
-<h3>Зазор оптимальности</h3>
-<p>Чем решение задачи со штрафом отличается от решения исходной ограниченной задачи?</p>
-<p><strong>Теорема 9.1 (цена мягкого штрафа).</strong> Пусть $|r| \leq R_{max}$, CMDP допустима и $\pi^*$ – её оптимальная политика, а $\hat\pi_\lambda$ – оптимальная политика в штрафной MDP. Обозначим дисконтированное нарушение $V_+(\pi) = \mathbb{E}_\pi\bigl[\sum_t \gamma^t \max(0, g(s_t, a_t, s_{t+1}))\bigr] \geq 0$. Тогда:</p>
+<h3>Цена мягкого штрафа</h3>
+<p>Чем решение задачи со штрафом отличается от решения исходной задачи с ограничением? Обозначим дисконтированное нарушение политики</p>
+<p><div class="math-display">$$V_+(\pi) = \mathbb{E}_\pi\Bigl[\sum_t \gamma^t \max\bigl(0,\ g(s_t, a_t, s_{t+1})\bigr)\Bigr] \geq 0,$$</div></p>
+<p>а задачу с ограничением запишем так: максимизировать $J(\pi)$ при $V_+(\pi) = 0$, то есть ограничение с вероятностью единица выполняется вдоль траекторий политики.</p>
+<p><strong>Теорема 9.1 (цена мягкого штрафа).</strong> Пусть $|r| \leq R_{max}$, задача с ограничением допустима и $\pi^*$ – её оптимальная политика, а $\hat\pi_\lambda$ – оптимальная политика штрафной MDP. Тогда:</p>
 <p><div class="math-display">$$J(\hat\pi_\lambda) \geq J(\pi^*), \qquad V_+(\hat\pi_\lambda) \leq \frac{J(\hat\pi_\lambda) - J(\pi^*)}{\lambda} \leq \frac{2\,R_{max}}{(1-\gamma)\,\lambda}$$</div></p>
 <p><em>Доказательство в Приложении 9.A.</em></p>
-<p><strong>Интерпретация.</strong> По награде штрафная задача не проигрывает ограниченной: всё, что $\hat\pi_\lambda$ получает сверх $J(\pi^*)$, оплачено нарушением ограничения, и это нарушение убывает как $1/\lambda$. Если $\hat\pi_\lambda$ оказалась допустимой ($V_+ = 0$), она оптимальна и для исходной CMDP. Большое $\lambda$ приближает решение к допустимому, но подавляет исходную награду штрафным членом и усложняет оптимизацию.</p>
-<p>Практическая калибровка в коде книги – эвристика масштаба, а не гарантия. Функция <code>calibrate_lambda</code> сравнивает две пошаговые величины, измеренные на датасете: средний модуль награды $\overline{|r|}$ и опорное нарушение $C_{ref}$ – наибольшее нарушение в данных (или небольшой допуск, если нарушений нет), – и полагает $\lambda = k \cdot \overline{|r|} / C_{ref}$ с $k = 10$ по умолчанию. Тогда нарушение величины $C_{ref}$ стоит столько же, сколько $k$ средних шагов награды, а штраф $\lambda g$ измеряется в единицах награды при любых единицах $g$: если изменить масштаб $g$, $\lambda$ изменится обратно пропорционально и штраф останется прежним. Обе величины нужно считать в тех же единицах, в которых применяется штраф (так сделано в главе 10). После калибровки проверьте результат напрямую.</p>
-<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">calibrate_lambda</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">constraint_fn</span><span class="p">,</span> <span class="n">base_reward_fn</span><span class="p">,</span>
-                     <span class="n">cost_ratio</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cpu'</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Эвристика масштаба (не гарантия):</span>
-<span class="sd">        λ = cost_ratio * mean|r| / C_ref,  C_ref = max(наибольшее нарушение во всём датасете, tol),</span>
-<span class="sd">    так что нарушение величины C_ref стоит cost_ratio средних шагов награды.</span>
-<span class="sd">    """</span>
-    <span class="c1"># Весь датасет: логи часто упорядочены по режимам, и префикс может</span>
-    <span class="c1"># пропустить редкие эпизоды, в которых и случаются нарушения.</span>
-    <span class="n">s</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
-    <span class="n">a</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'actions'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
-    <span class="n">s2</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'next_states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
-
-    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
-        <span class="n">c_ref</span>  <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">constraint_fn</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">s2</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span> <span class="n">tol</span><span class="p">)</span>
-        <span class="n">r_mean</span> <span class="o">=</span> <span class="n">base_reward_fn</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">s2</span><span class="p">)</span><span class="o">.</span><span class="n">abs</span><span class="p">()</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
-
-    <span class="k">return</span> <span class="n">cost_ratio</span> <span class="o">*</span> <span class="n">r_mean</span> <span class="o">/</span> <span class="n">c_ref</span>
-</code></pre></div>
-
+<p><strong>Интерпретация.</strong> По награде штрафная задача не проигрывает ограниченной: всё, что $\hat\pi_\lambda$ получает сверх $J(\pi^*)$, оплачено нарушением ограничения, и это нарушение убывает как $1/\lambda$. Если $\hat\pi_\lambda$ оказалась допустимой ($V_+ = 0$), она оптимальна и для исходной задачи. Большое $\lambda$ приближает решение к допустимому, но подавляет исходную награду штрафным членом и усложняет оптимизацию. Теорема говорит о точных оптимумах. Офлайн-алгоритм лишь приближает $\hat\pi_\lambda$ по логам, поэтому оценка описывает, как $\lambda$ обменивает награду на нарушения, но не удостоверяет, что обученная политика безопасна.</p>
 <h3>Типы физических ограничений</h3>
-<p><strong>Законы сохранения.</strong> Для смесительного бака с притоком $q_{in}$, оттоком $q_{out}$, объёмом $V$:</p>
+<p><strong>Монотонные зависимости.</strong> Многие физические зависимости заведомо монотонны. Вязкость жидкости падает с ростом температуры (для большинства жидкостей в обычных рабочих диапазонах). Конверсия в реакторе растёт со временем пребывания – до некоторого предела. Если обученная модель динамики предсказывает неверный знак, она физически неверна.</p>
+<p>На залогированных переходах, для переменной $x$, которая при нормальной работе должна убывать, ограничение сравнивает наблюдаемое изменение с допустимым знаком:</p>
+<p><div class="math-display">$$g_{mono}(s, a, s') = \max(0,\; x' - x - \delta_{noise})$$</div></p>
+<p>Как функция потерь для модели динамики, ограничение сравнивает предсказанное приращение переменной $i$, $\Delta\hat{s}_i(s, a) = \hat{s}'_i - s_i$, со знаком её физического приращения $\Delta s_{phys,i}(s, a)$:</p>
+<p><div class="math-display">$$g_{mono}(s, a) = \max\bigl(0,\; -\Delta\hat{s}_i(s, a) \cdot \text{sign}\,\Delta s_{phys,i}(s, a)\bigr).$$</div></p>
+<p>Этот штраф наказывает предсказанное изменение, направленное против известной физики, и дифференцируем по выходу модели. В <code>PhysicsRewardWrapper</code> подходит только первая форма: его ограничения видят переход $(s, a, s')$, а не модель.</p>
+<p><strong>Законы сохранения.</strong> Масса и энергия должны сходиться. Для смесительного бака с притоком $q_{in}$, оттоком $q_{out}$ и объёмом $V$:</p>
+<p><div class="math-display">$$\frac{dV}{dt} = q_{in} - q_{out}$$</div></p>
+<p>Если дискретная модель предсказывает $V_{t+1}$, несовместимое с этим балансом, величина нарушения:</p>
 <p><div class="math-display">$$g_{mass}(s_t, s_{t+1}) = \max\Bigl(0,\; \bigl|V_{t+1} - V_t - \Delta t\,(q_{in,t} - q_{out,t})\bigr| - \delta\Bigr)$$</div></p>
-<p>где $\delta$ поглощает шум измерений и неизмеренные возмущения.</p>
-<p><strong>Монотонные зависимости.</strong> Если физическая переменная $x$ заведомо убывает со временем при нормальной работе:</p>
-<p><div class="math-display">$$g_{mono}(s_t, s_{t+1}) = \max(0,\; x_{t+1} - x_t - \delta_{noise})$$</div></p>
-<p><strong>Операционные границы.</strong> Жёсткие ограничения оборудования $x_i \in [x_i^{min}, x_i^{max}]$:</p>
+<p>где $\delta$ поглощает шум измерений и неизмеренные потоки.</p>
+<p><strong>Операционные границы.</strong> У физических переменных есть жёсткие пределы – из термодинамики, паспортных характеристик оборудования, требований безопасности. Температура не может превысить точку кипения среды. Концентрация не бывает отрицательной. Положение клапана лежит в $[0, 1]$.</p>
 <p><div class="math-display">$$g_{bounds}(s) = \sum_i \max(0,\; s_i - s_i^{max}) + \max(0,\; s_i^{min} - s_i)$$</div></p>
 <h3>Реализация</h3>
 <blockquote>
@@ -128,8 +114,18 @@
 <div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">PhysicsRewardWrapper</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Оборачивает любую функцию награды штрафными членами на основе физики.</span>
-<span class="sd">    Каждое ограничение g(state, action, next_state) -&gt; Tensor (batch,)</span>
-<span class="sd">    возвращает величину нарушения ≥ 0. Ноль = ограничение выполнено.</span>
+
+<span class="sd">    Ограничения – функции g(state, action, next_state) -&gt; тензор формы (batch,),</span>
+<span class="sd">    возвращающие величину нарушения ≥ 0 (0 = ограничение выполнено).</span>
+<span class="sd">    Отрицательные значения обрезаются до 0, так что ограничение никогда не даёт бонус.</span>
+
+<span class="sd">    Пример:</span>
+<span class="sd">        reward_fn = PhysicsRewardWrapper(</span>
+<span class="sd">            base_reward=my_reward,</span>
+<span class="sd">            constraints=[mass_balance_constraint, temperature_bound],</span>
+<span class="sd">            lambdas=[10.0, 5.0],</span>
+<span class="sd">        )</span>
+<span class="sd">        r_phys = reward_fn(state, action, next_state)</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">base_reward</span><span class="p">,</span> <span class="n">constraints</span><span class="p">,</span> <span class="n">lambdas</span><span class="p">):</span>
@@ -138,46 +134,89 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">constraints</span> <span class="o">=</span> <span class="n">constraints</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">lambdas</span>     <span class="o">=</span> <span class="n">lambdas</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">next_state</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span>
+                 <span class="n">state</span><span class="p">:</span>      <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+                 <span class="n">action</span><span class="p">:</span>     <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+                 <span class="n">next_state</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
         <span class="n">r</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">base_reward</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">next_state</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">g</span><span class="p">,</span> <span class="n">lam</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">constraints</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">lambdas</span><span class="p">):</span>
-            <span class="n">r</span> <span class="o">=</span> <span class="n">r</span> <span class="o">-</span> <span class="n">lam</span> <span class="o">*</span> <span class="n">g</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">next_state</span><span class="p">)</span>
+            <span class="n">violation</span> <span class="o">=</span> <span class="n">g</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">next_state</span><span class="p">)</span>        <span class="c1"># (batch,) &gt;= 0</span>
+            <span class="c1"># (batch, 1) - (batch,) молча превратилось бы в (batch, batch)</span>
+            <span class="k">assert</span> <span class="n">violation</span><span class="o">.</span><span class="n">shape</span> <span class="o">==</span> <span class="n">r</span><span class="o">.</span><span class="n">shape</span>
+            <span class="n">r</span> <span class="o">=</span> <span class="n">r</span> <span class="o">-</span> <span class="n">lam</span> <span class="o">*</span> <span class="n">violation</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">min</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>       <span class="c1"># нарушение никогда не бонус</span>
         <span class="k">return</span> <span class="n">r</span>
 </code></pre></div>
 
-<p><strong>Пример – ограничение согласованности с динамикой первого порядка:</strong></p>
+<p><strong>Пример – ограничение согласованности с динамикой первого порядка.</strong> Процесс первого порядка с известной постоянной времени $\tau$ и коэффициентом усиления $K$ подчиняется</p>
+<p><div class="math-display">$$x_{t+1} \approx x_t + \frac{\Delta t}{\tau}(K \cdot u_t - x_t).$$</div></p>
+<p>Заметное отклонение предсказания от этого соотношения – нарушение ограничения:</p>
 <div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">first_order_constraint</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">next_state</span><span class="p">,</span>
-                            <span class="n">tau</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">K</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">0.05</span><span class="p">):</span>
+                           <span class="n">state_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">action_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+                           <span class="n">tau</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">K</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">0.05</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Штраф за предсказания, несовместимые с динамикой первого порядка:</span>
+<span class="sd">    Штраф за переходы, несовместимые с динамикой первого порядка:</span>
 <span class="sd">        x_{t+1} ≈ x_t + dt/tau * (K*u_t - x_t)</span>
 <span class="sd">    """</span>
-    <span class="n">x</span>      <span class="o">=</span> <span class="n">state</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>
-    <span class="n">u</span>      <span class="o">=</span> <span class="n">action</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">x</span>      <span class="o">=</span> <span class="n">state</span><span class="p">[:,</span> <span class="n">state_idx</span><span class="p">]</span>     <span class="c1"># переменная процесса</span>
+    <span class="n">u</span>      <span class="o">=</span> <span class="n">action</span><span class="p">[:,</span> <span class="n">action_idx</span><span class="p">]</span>   <span class="c1"># управляющий вход</span>
     <span class="n">x_phys</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="p">(</span><span class="n">dt</span> <span class="o">/</span> <span class="n">tau</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">K</span> <span class="o">*</span> <span class="n">u</span> <span class="o">-</span> <span class="n">x</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">next_state</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">x_phys</span><span class="p">)</span> <span class="o">-</span> <span class="n">tol</span><span class="p">,</span> <span class="nb">min</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">x_pred</span> <span class="o">=</span> <span class="n">next_state</span><span class="p">[:,</span> <span class="n">state_idx</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x_pred</span> <span class="o">-</span> <span class="n">x_phys</span><span class="p">)</span> <span class="o">-</span> <span class="n">tol</span><span class="p">,</span> <span class="nb">min</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
 </code></pre></div>
 
+<h3>Выбор $\lambda$</h3>
+<p>Вес штрафа $\lambda$ играет ту же роль, что $\alpha$ в CQL: слишком маленький – и нарушения остаются; слишком большой – и политика становится излишне консервативной, переставая замечать награду. Теорема 9.1 говорит, как быстро нарушения убывают с ростом $\lambda$, но не говорит, какое $\lambda$ выбрать.</p>
+<p>Практическая калибровка в коде книги – эвристика масштаба, а не гарантия. Функция <code>calibrate_lambda</code> из <code>physics_informed.py</code>, которую переиспользует глава 10, сравнивает две пошаговые величины, измеренные на датасете: средний модуль награды $\overline{|r|}$ и опорное нарушение $C_{ref}$ – наибольшее нарушение во всём датасете (или, с <code>quantile=0.95</code>, высокий квантиль нарушений, который один выброс не сдвинет; если нарушений нет вовсе – небольшой допуск, с предупреждением), – и полагает</p>
+<p><div class="math-display">$$\lambda = k \cdot \frac{\overline{|r|}}{C_{ref}}, \qquad k = 10 \text{ по умолчанию}.$$</div></p>
+<p>Тогда нарушение величины $C_{ref}$ стоит столько же, сколько $k$ средних шагов награды, а штраф $\lambda g$ измеряется в единицах награды при любых единицах $g$: если изменить масштаб $g$, $\lambda$ изменится обратно пропорционально и штраф останется прежним; если увеличить награды, $\lambda$ вырастет вместе с ними. Это по-прежнему эвристика: $k$ выражает, насколько нарушение хуже обычной ошибки слежения, а это инженерное суждение.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">calibrate_lambda</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">constraint_fn</span><span class="p">,</span> <span class="n">base_reward_fn</span><span class="p">,</span>
+                     <span class="n">cost_ratio</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span> <span class="n">quantile</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cpu'</span><span class="p">):</span>
+    <span class="c1"># Весь датасет: логи часто упорядочены по режимам, и префикс может</span>
+    <span class="c1"># пропустить редкие эпизоды, в которых и случаются нарушения.</span>
+    <span class="n">s</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+    <span class="n">a</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'actions'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+    <span class="n">s2</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'next_states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+        <span class="n">g</span>      <span class="o">=</span> <span class="n">constraint_fn</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">s2</span><span class="p">)</span>
+        <span class="n">r_mean</span> <span class="o">=</span> <span class="n">base_reward_fn</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">s2</span><span class="p">)</span><span class="o">.</span><span class="n">abs</span><span class="p">()</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
+    <span class="n">pos</span> <span class="o">=</span> <span class="n">g</span><span class="p">[</span><span class="n">g</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">pos</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">c_ref</span> <span class="o">=</span> <span class="n">tol</span>      <span class="c1"># в данных нет нарушений: здесь код выводит предупреждение</span>
+    <span class="k">elif</span> <span class="n">quantile</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">c_ref</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">pos</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span> <span class="n">tol</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">c_ref</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">quantile</span><span class="p">(</span><span class="n">pos</span><span class="p">,</span> <span class="n">quantile</span><span class="p">)</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span> <span class="n">tol</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">cost_ratio</span> <span class="o">*</span> <span class="n">r_mean</span> <span class="o">/</span> <span class="n">c_ref</span>
+</code></pre></div>
+
+<p>Обе величины нужно считать в тех же единицах, в которых применяется штраф: если агент обучается на нормированных состояниях и наградах, вычисляйте ограничение на состояниях, возвращённых в физические единицы, и делите штраф на тот же масштаб награды (так сделано в главе 10). После калибровки проверьте результат напрямую: на обучающих данных типичное нарушение должно быть заметно дорогим, но не заглушать награду.</p>
 <hr />
 <h2>Часть II: Гибридные динамические модели</h2>
 <h3>Ограничение чисто black-box ансамблей</h3>
-<p>Ансамбль из главы 8 – чистая нейронная сеть. Неопределённость ансамбля защищает от эксплуатации OOD-областей, но у модели нет структурных причин соблюдать физику за пределами обучающего распределения. Её OOD-предсказания определяются тем, как обобщают веса сети, – а это может быть физически некорректным произвольным образом.</p>
-<p><strong>Предложение 9.2 (неформально).</strong> Пусть $f_{phys}$ – известная физическая модель с ошибкой $\epsilon_{phys}$, а $\hat f_{res}$ – обученный остаток. Ошибка гибридной модели удовлетворяет:</p>
-<p><div class="math-display">$$\mathbb{E}_\rho\!\left[\|f_{hybrid} - f^*\|^2\right]^{1/2} \leq \epsilon_{res} + \epsilon_{phys}$$</div></p>
-<p>где $\epsilon_{res}$ – ошибка обобщения остатка, которая меньше ошибки чистой black-box модели $\epsilon_{BB}$ на тех же данных, поскольку остаток имеет меньшую амплитуду и меньшую эффективную константу Липшица. В OOD-областях, где $\hat f_{res} \approx 0$, гибридная модель возвращается к $f_{phys}$ – физически осмысленному прогнозу по умолчанию. Но обычная MLP-сеть остатка сама к нулю вне данных не стремится: как любая сеть с активациями SiLU или ReLU, она экстраполирует туда, куда случайно указывают её веса. Чтобы получить такой откат к физике, остаток нужно явно ограничивать – штрафом на его величину или множителем, убывающим с расстоянием до обучающих данных.</p>
-<p><em>Неформальное обоснование – в Приложении 9.B.</em></p>
-<h3>Гибридное разложение</h3>
-<p>Гибридная модель разбивает предсказание на известную и неизвестную части:</p>
+<p>Ансамбль из главы 8 – чистая нейронная сеть: он выучивает $\hat{T}(s' | s, a)$ целиком по данным. Это хорошо работает, когда:
+- датасет плотно покрывает пространство состояний и действий;
+- модель применяется недалеко от обучающего распределения.</p>
+<p>Вне носителя данных у модели нет структурных причин соблюдать физику: её предсказания определяются тем, как обобщают веса сети, и могут быть физически неверны произвольным образом. Неопределённость ансамбля отчасти защищает от этого, но не отличает «неопределённо, потому что данных мало» от «неопределённо, потому что модель физически неверна».</p>
+<p><strong>Гибридная модель</strong> разбивает предсказание на известную и неизвестную части:</p>
 <p><div class="math-display">$$s'_{hybrid} = \underbrace{f_{phys}(s, a)}_{\text{известная физика}} + \underbrace{f_{NN}(s, a;\;\theta)}_{\text{обученный остаток}}$$</div></p>
-<p>Физическая функция $f_{phys}$ аналитична – нулевые параметры, вклад в предсказание бесплатный. Нейросетевой остаток $f_{NN}$ обучает то, что физика упускает: неучтённые возмущения, нелинейные поправки, зависящие от состава эффекты. Практическая ловушка: $f_{phys}$ записана в физических единицах, а сети обычно обучаются на нормированных состояниях. Применяйте физику к состояниям, возвращённым в физические единицы, и нормируйте её выход обратно, прежде чем прибавлять остаток; вспомогательный класс <code>Units</code> из главы 10 делает именно это, а без него физическое априорное знание молча оказывается неверным.</p>
-<p>Вероятностная версия (drop-in замена для MOPO/MOReL):</p>
-<p><div class="math-display">$$s' \sim \mathcal{N}\!\bigl(f_{phys}(s,a) + \mu_\theta(s,a),\; \text{diag}(\sigma^2_\theta(s,a))\bigr)$$</div></p>
-<p>Обучение минимизирует NLL наблюдаемого $s'$ – формально идентично NLL-потере ансамбля из главы 8, но сеть неявно обучается предсказывать $s' - f_{phys}(s,a)$. Физическая модель, объясняющая 80% дисперсии, оставляет остаток с 20%: остаток меньше по амплитуде и обычно проще для обучения – если физическая модель верна по структуре.</p>
+<p>Физическая функция $f_{phys}$ аналитична: у неё нет обучаемых параметров, по предположению она точна, но неполна. Нейросетевой остаток $f_{NN}$ обучает то, что физика упускает: неучтённые возмущения, нелинейные поправки, зависящие от состава эффекты. Остаток ничем не ограничен, поэтому сумма уже не соблюдает закон сохранения в точности, даже если $f_{phys}$ его соблюдает: точнее говорить, что модель <em>исходит</em> из физики, а не что она её <em>соблюдает</em>. Практическая ловушка: $f_{phys}$ записана в физических единицах, а сети обычно обучаются на нормированных состояниях. Применяйте физику к состояниям, возвращённым в физические единицы, и нормируйте её выход обратно, прежде чем прибавлять остаток; вспомогательный класс <code>Units</code> из главы 10 делает именно это, а без него физическое априорное знание молча оказывается неверным.</p>
+<h3>Почему это помогает offline RL</h3>
+<p><strong>Лучшая экстраполяция – если остаток удерживать малым.</strong> Физическая часть даёт осмысленный прогноз и там, где данных мало. Но обычная MLP-сеть остатка сама к нулю вне данных не стремится: как любая сеть с активациями SiLU или ReLU, она экстраполирует туда, куда случайно указывают её веса. Чтобы получить откат к физике, остаток нужно сделать чувствительным к расстоянию до данных – штрафовать его величину или уменьшать его множителем по мере удаления входов от обучающей выборки.</p>
+<p><strong>Меньший остаток – проще обучение.</strong> Если физическая модель объясняет 80% динамики, сети остаётся выучить 20%. При том же объёме данных остаток обычно сходится быстрее и лучше обобщается – если физика верна по структуре. Насколько проще, можно сказать точно. Ошибка гибридной модели в точности равна ошибке сети остатка на её цели $\delta^* = f^* - f_{phys}$, где $f^*$ – истинная динамика; ошибка физики к ней не прибавляется, потому что остаток её поглощает. Значит, гибрид выигрывает, когда $\delta^*$ выучить проще, чем $f^*$. Грубая мера этого – дисперсия: $\operatorname{Var}(\delta^*) < \operatorname{Var}(f^*)$ ровно тогда, когда $2\operatorname{Cov}(f^*, f_{phys}) > \operatorname{Var}(f_{phys})$. Коррелировать с истиной мало – физика должна её отслеживать. Модель с верным знаком, но вдвое завышенным коэффициентом усиления уже ничего не даёт.</p>
+<p><strong>Неопределённость: оговорка, а не выигрыш.</strong> Разброс ансамбля теперь отражает неопределённость только остатка. Все члены ансамбля используют одну и ту же <code>physics_fn</code>, поэтому там, где ошибается сама физика, они согласны между собой, и ансамбль показывает низкую неопределённость именно там, где она должна быть высокой. Вместе с порогом HALT из MOReL это может расширить область KNOWN туда, где модель неверна. Проблему смягчают ансамбль по параметрам физики (например, $\tau$ и $K$ из правдоподобных диапазонов) и остатки, учитывающие расстояние до данных.</p>
+<h3>Формализация</h3>
+<p>Пусть $f_{phys}(s, a)$ – известная физическая модель (детерминированная, без параметров). Сеть остатка предсказывает гауссово распределение остатка:</p>
+<p><div class="math-display">$$\hat{f}_{NN}(s, a; \theta) = \bigl(\mu_\theta(s, a),\ \sigma^2_\theta(s, a)\bigr)$$</div></p>
+<p>Полный прогноз – drop-in замена вероятностных моделей MOPO и MOReL:</p>
+<p><div class="math-display">$$s' \sim \mathcal{N}\!\bigl(f_{phys}(s,a) + \mu_\theta(s,a),\; \text{diag}\,\sigma^2_\theta(s,a)\bigr)$$</div></p>
+<p>Обучение минимизирует NLL остатка $\delta = s' - f_{phys}(s, a)$:</p>
+<p><div class="math-display">$$\mathcal{L}(\theta) = \mathbb{E}_{(s,a,s') \sim \mathcal{D}} \!\left[\frac{\|\delta - \mu_\theta\|^2}{2\sigma^2_\theta} + \frac{1}{2}\log \sigma^2_\theta \right]$$</div></p>
+<p>Это в точности обучение вероятностного ансамбля из главы 8, только <em>цель</em> – остаток $\delta$, а не полное $s'$.</p>
 <h3>Реализация</h3>
 <div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">HybridDynamicsNet</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Вероятностная гибридная динамика: физический прогноз + обученный остаток.</span>
-<span class="sd">    physics_fn: callable (state, action) -&gt; next_state_physics</span>
+<span class="sd">    physics_fn: callable (state, action) -&gt; next_state_physics, на тензорах torch.</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">,</span> <span class="n">physics_fn</span><span class="p">,</span> <span class="n">hidden_dim</span><span class="o">=</span><span class="mi">128</span><span class="p">):</span>
@@ -199,7 +238,7 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Возвращает (mean_next_state, log_var). Mean = физика + остаток."""</span>
-        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>                   <span class="c1"># аналитическая часть, без градиента</span>
             <span class="n">phys</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">physics_fn</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">)</span>
 
         <span class="n">h</span>       <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">trunk</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">],</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
@@ -210,6 +249,7 @@
         <span class="k">return</span> <span class="n">phys</span> <span class="o">+</span> <span class="n">res</span><span class="p">,</span> <span class="n">log_var</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">nll_loss</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">next_state</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""NLL полного next_state; mean уже содержит физику, так что сеть учит остаток."""</span>
         <span class="n">mean</span><span class="p">,</span> <span class="n">log_var</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">forward</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">)</span>
         <span class="n">var</span>  <span class="o">=</span> <span class="n">log_var</span><span class="o">.</span><span class="n">exp</span><span class="p">()</span>
         <span class="n">loss</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">log_var</span> <span class="o">+</span> <span class="p">(</span><span class="n">next_state</span> <span class="o">-</span> <span class="n">mean</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">var</span><span class="p">)</span>
@@ -220,17 +260,20 @@
             <span class="n">phys_mse</span> <span class="o">=</span> <span class="p">(</span><span class="n">next_state</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">physics_fn</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">))</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
 
         <span class="k">return</span> <span class="n">loss</span><span class="p">,</span> <span class="p">{</span>
-            <span class="s1">'nll'</span><span class="p">:</span>          <span class="n">loss</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span>
-            <span class="s1">'residual_mse'</span><span class="p">:</span> <span class="p">(</span><span class="n">next_state</span> <span class="o">-</span> <span class="n">mean</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span>
-            <span class="s1">'physics_mse'</span><span class="p">:</span>  <span class="n">phys_mse</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span>
+            <span class="s1">'nll'</span><span class="p">:</span>         <span class="n">loss</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span>
+            <span class="s1">'full_mse'</span><span class="p">:</span>    <span class="p">(</span><span class="n">next_state</span> <span class="o">-</span> <span class="n">mean</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span>
+            <span class="s1">'physics_mse'</span><span class="p">:</span> <span class="n">phys_mse</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span>    <span class="c1"># то, что остаток должен улучшить</span>
         <span class="p">}</span>
+</code></pre></div>
 
-
-<span class="k">def</span><span class="w"> </span><span class="nf">make_first_order_physics</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+<p><strong>Физическая функция для процесса первого порядка:</strong></p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_first_order_physics</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Физическая функция для процесса первого порядка: dx/dt = (K*u - x)/tau.</span>
-<span class="sd">    Дискретизация Эйлера: x_{t+1} = x_t + dt/tau * (K*u_t - x_t).</span>
-<span class="sd">    tau, K могут быть скалярами или 1D-тензорами длины state_dim.</span>
+<span class="sd">    Дискретизация Эйлера для dx/dt = (K*u - x)/tau:</span>
+<span class="sd">        x_{t+1} = x_t + dt/tau * (K*u_t - x_t)</span>
+<span class="sd">    tau и K – скаляры или векторы длины state_dim (свои константы для каждой</span>
+<span class="sd">    переменной). Предполагается по одному исполнительному механизму на переменную</span>
+<span class="sd">    (action_dim &gt;= state_dim); иначе физику нужно записать для каждой переменной.</span>
 <span class="sd">    """</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">physics_fn</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">):</span>
         <span class="n">u</span> <span class="o">=</span> <span class="n">action</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="p">:</span><span class="n">state</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]]</span>
@@ -239,116 +282,160 @@
 </code></pre></div>
 
 <h3>Гибридный ансамбль</h3>
-<p>Гибридный ансамбль – drop-in замена <code>DynamicsEnsemble</code> из главы 8: замените <code>ProbabilisticDynamicsNet</code> на <code>HybridDynamicsNet</code>. Оценка неопределённости, бутстрап-обучение и логика rollouts в MOPO/MOReL остаются без изменений.</p>
-<p>Важная оговорка: разброс ансамбля теперь отражает неопределённость только остатка. Все члены ансамбля используют одну и ту же <code>physics_fn</code>, поэтому там, где ошибается сама физика, они согласны между собой, и ансамбль показывает низкую неопределённость именно там, где она должна быть высокой. Вместе с порогом HALT из MOReL это может расширить область KNOWN туда, где модель неверна. Проблему смягчают ансамбль по параметрам физики (например, $\tau$ и $K$ из правдоподобных диапазонов) и остатки, учитывающие расстояние до данных.</p>
+<p>Гибридный ансамбль – drop-in замена <code>DynamicsEnsemble</code> из главы 8: каждый член – <code>HybridDynamicsNet</code> с общей <code>physics_fn</code>, а оценка неопределённости, бутстрап-обучение и логика rollouts в MOPO/MOReL остаются без изменений:</p>
 <div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">HybridEnsemble</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Ансамбль гибридных динамических моделей.</span>
-<span class="sd">    Неопределённость = разброс предсказаний остатка между членами ансамбля.</span>
-<span class="sd">    В OOD-областях физический член остаётся активным – среднее ансамбля</span>
-<span class="sd">    физически обосновано даже при неопределённом остатке.</span>
+<span class="sd">    Ансамбль гибридных моделей с общей физической частью.</span>
+<span class="sd">    Неопределённость = расхождение членов ансамбля в *остатке*.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">diagnose_physics_coverage</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dataset</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n_models</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">,</span> <span class="n">physics_fn</span><span class="p">,</span>
+                 <span class="n">hidden_dim</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span> <span class="n">lr</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cpu'</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">n_models</span>   <span class="o">=</span> <span class="n">n_models</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">device</span>     <span class="o">=</span> <span class="n">device</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">physics_fn</span> <span class="o">=</span> <span class="n">physics_fn</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">models</span>     <span class="o">=</span> <span class="p">[</span>
+            <span class="n">HybridDynamicsNet</span><span class="p">(</span><span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">,</span> <span class="n">physics_fn</span><span class="p">,</span> <span class="n">hidden_dim</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_models</span><span class="p">)</span>
+        <span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span> <span class="o">=</span> <span class="p">[</span><span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">parameters</span><span class="p">(),</span> <span class="n">lr</span><span class="o">=</span><span class="n">lr</span><span class="p">)</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">models</span><span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">train_ensemble</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dataset</span><span class="p">,</span> <span class="n">n_epochs</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">batch_size</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span> <span class="n">log_every</span><span class="o">=</span><span class="mi">10</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Бутстрап-обучение – та же схема, что у ансамбля из главы 8."""</span>
+        <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'states'</span><span class="p">])</span>
+        <span class="n">s</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+        <span class="n">a</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'actions'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+        <span class="n">s2</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'next_states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">opt</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">models</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span><span class="p">)):</span>
+            <span class="n">idx</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="mf">0.8</span> <span class="o">*</span> <span class="n">n</span><span class="p">),))</span>
+            <span class="n">loader</span> <span class="o">=</span> <span class="n">DataLoader</span><span class="p">(</span><span class="n">TensorDataset</span><span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="n">idx</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="n">idx</span><span class="p">],</span> <span class="n">s2</span><span class="p">[</span><span class="n">idx</span><span class="p">]),</span>
+                                <span class="n">batch_size</span><span class="o">=</span><span class="n">batch_size</span><span class="p">,</span> <span class="n">shuffle</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">drop_last</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">epoch</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">n_epochs</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                <span class="n">total_nll</span><span class="p">,</span> <span class="n">nb</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mi">0</span>
+                <span class="k">for</span> <span class="n">s_b</span><span class="p">,</span> <span class="n">a_b</span><span class="p">,</span> <span class="n">s2_b</span> <span class="ow">in</span> <span class="n">loader</span><span class="p">:</span>
+                    <span class="n">loss</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">nll_loss</span><span class="p">(</span><span class="n">s_b</span><span class="p">,</span> <span class="n">a_b</span><span class="p">,</span> <span class="n">s2_b</span><span class="p">)</span>
+                    <span class="n">opt</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">();</span> <span class="n">loss</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
+                    <span class="n">nn</span><span class="o">.</span><span class="n">utils</span><span class="o">.</span><span class="n">clip_grad_norm_</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">parameters</span><span class="p">(),</span> <span class="mf">5.0</span><span class="p">)</span>
+                    <span class="n">opt</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+                    <span class="n">total_nll</span> <span class="o">+=</span> <span class="n">info</span><span class="p">[</span><span class="s1">'nll'</span><span class="p">];</span> <span class="n">nb</span> <span class="o">+=</span> <span class="mi">1</span>
+                <span class="k">if</span> <span class="n">epoch</span> <span class="o">%</span> <span class="n">log_every</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  HybridModel </span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2"> | epoch </span><span class="si">{</span><span class="n">epoch</span><span class="si">:</span><span class="s2">3d</span><span class="si">}</span><span class="s2"> | "</span>
+                          <span class="sa">f</span><span class="s2">"NLL=</span><span class="si">{</span><span class="n">total_nll</span><span class="o">/</span><span class="n">nb</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="nd">@torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">()</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">predict_with_uncertainty</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Возвращает (mean_next_state, epistemic_uncertainty)."""</span>
+        <span class="n">means</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">m</span><span class="p">(</span><span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">models</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">means</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">means</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+</code></pre></div>
+
+<h3>Гибрид против чистого black-box</h3>
+<p>Главная диагностика – <strong>величина остатка</strong> на обучающих данных, и её можно запустить ещё до обучения. Если физическая модель разумна, остатки малы и гладки. Если они велики или структурированы (в них видны явные закономерности), физика упускает что-то важное. Метод ансамбля <code>diagnose_physics_coverage</code> показывает по каждому измерению состояния, какую часть изменения объясняет физика:</p>
+<div class="codehilite"><pre><span></span><code>    <span class="k">def</span><span class="w"> </span><span class="nf">diagnose_physics_coverage</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dataset</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Выводит по каждому измерению состояния долю дисперсии приращения</span>
-<span class="sd">        s' - s, которую объясняет физическая модель (выигрыш над моделью s' = s).</span>
-<span class="sd">        Универсального порога нет: смотрите, какие измерения объяснены плохо.</span>
+<span class="sd">        По каждому измерению состояния – доля дисперсии приращения s' - s,</span>
+<span class="sd">        которую объясняет физика (выигрыш над моделью s' = s).</span>
+<span class="sd">        Весь датасет: логи часто упорядочены по режимам.</span>
 <span class="sd">        """</span>
-        <span class="n">n</span>  <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'states'</span><span class="p">]))</span>
-        <span class="n">s</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'states'</span><span class="p">][:</span><span class="n">n</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
-        <span class="n">a</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'actions'</span><span class="p">][:</span><span class="n">n</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
-        <span class="n">s2</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'next_states'</span><span class="p">][:</span><span class="n">n</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+        <span class="n">s</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+        <span class="n">a</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'actions'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+        <span class="n">s2</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'next_states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
 
         <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
-            <span class="n">phys</span>    <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">models</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">physics_fn</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span>
-            <span class="n">res_var</span> <span class="o">=</span> <span class="p">(</span><span class="n">s2</span> <span class="o">-</span> <span class="n">phys</span><span class="p">)</span><span class="o">.</span><span class="n">var</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cpu</span><span class="p">()</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span>
-            <span class="n">inc_var</span> <span class="o">=</span> <span class="p">(</span><span class="n">s2</span> <span class="o">-</span> <span class="n">s</span><span class="p">)</span><span class="o">.</span><span class="n">var</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cpu</span><span class="p">()</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span>
+            <span class="n">phys</span>    <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">physics_fn</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span>
+            <span class="n">res_var</span> <span class="o">=</span> <span class="p">(</span><span class="n">s2</span> <span class="o">-</span> <span class="n">phys</span><span class="p">)</span><span class="o">.</span><span class="n">var</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cpu</span><span class="p">()</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span>   <span class="c1"># что должен выучить остаток</span>
+            <span class="n">inc_var</span> <span class="o">=</span> <span class="p">(</span><span class="n">s2</span> <span class="o">-</span> <span class="n">s</span><span class="p">)</span><span class="o">.</span><span class="n">var</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cpu</span><span class="p">()</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span>      <span class="c1"># что оставляет модель s' = s</span>
 
-        <span class="c1"># Доля дисперсии приращения: модель «ничего не меняется» получает 0%,</span>
-        <span class="c1"># а не лестные 90%, как было бы при сравнении с дисперсией s'.</span>
         <span class="n">coverage</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">-</span> <span class="n">res_var</span> <span class="o">/</span> <span class="p">(</span><span class="n">inc_var</span> <span class="o">+</span> <span class="mf">1e-8</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"Покрытие физической модели (доля дисперсии s' - s):"</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">cov</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">coverage</span><span class="p">):</span>
-            <span class="n">bar</span> <span class="o">=</span> <span class="s1">'█'</span> <span class="o">*</span> <span class="nb">int</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="n">cov</span><span class="p">)</span><span class="o">*</span><span class="mi">20</span><span class="p">)</span> <span class="o">+</span> <span class="s1">'░'</span> <span class="o">*</span> <span class="nb">int</span><span class="p">((</span><span class="mi">1</span><span class="o">-</span><span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="n">cov</span><span class="p">))</span><span class="o">*</span><span class="mi">20</span><span class="p">)</span>
-            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  измерение </span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">cov</span><span class="si">:</span><span class="s2">6.1%</span><span class="si">}</span><span class="s2">  </span><span class="si">{</span><span class="n">bar</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="n">mc</span> <span class="o">=</span> <span class="n">coverage</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  В среднем : </span><span class="si">{</span><span class="n">mc</span><span class="si">:</span><span class="s2">6.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  измерение </span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">cov</span><span class="si">:</span><span class="s2">6.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">coverage</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+            <span class="nb">print</span><span class="p">(</span><span class="s2">"  ⚠ отрицательное значение: физика предсказывает приращение хуже, чем «ничего не меняется»"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">coverage</span>
 </code></pre></div>
 
+<p>Здесь важны два решения. Метрика – отношение дисперсий, а не стандартных отклонений: $1 - \sigma_{res}/\sigma_{inc}$, где $\sigma_{inc}$ – стандартное отклонение приращения, показало бы 60% для модели, которая на деле объясняет 84% дисперсии. И она измеряет приращение $s' - s$, а не само $s'$: у медленных процессов $s'$ почти совпадает с $s$, и даже тривиальная модель $s' = s$ «объяснила» бы большую часть дисперсии $s'$. Читайте результат как выигрыш над инерционным прогнозом; отрицательное значение означает, что физика предсказывает изменение хуже, чем прогноз «ничего не меняется». Дисперсии центрированы, поэтому постоянное смещение физики ей в минус не идёт: метрика отвечает на вопрос «сколько осталось на долю остатка», а постоянный сдвиг остаток поглощает легко. Чтобы оценить саму физику против инерционного прогноза, сравнивайте среднеквадратичные ошибки. Универсального порога нет: важно, какие измерения физика объясняет плохо, потому что именно там основную работу – и экстраполяцию – берёт на себя сеть остатка. После обучения метод <code>compare_to_blackbox</code> того же класса сопоставляет ошибку предсказания гибридного ансамбля с ошибкой чистого black-box ансамбля.</p>
 <hr />
 <h2>Часть III: Оптимизация политики с ограничениями</h2>
-<h3>Когда мягких штрафов недостаточно</h3>
-<p>Штрафы в награде (Часть I) – <strong>мягкие ограничения</strong>: политика предпочитает избегать нарушений, но может их допустить, если выгода от награды достаточно велика. Мягкие ограничения в сочетании с границей KNOWN/UNKNOWN из MOReL (глава 8) – разумная отправная точка, но они делают нарушения маловероятными, а не невозможными; достаточно ли этого, зависит от цены нарушения.</p>
-<p>Жёсткие ограничения нужны когда:
-- Нарушение ограничения физически необратимо
-- Регуляторное соответствие требует доказуемой гарантии, а не просто «обычно выполняется»
-- Граница ограничения точно известна и никогда не должна пересекаться</p>
+<h3>Мягкие и жёсткие ограничения</h3>
+<p>Штрафы в награде (Часть I) – <strong>мягкие ограничения</strong>: политика предпочитает избегать нарушений, но может их допустить, если выгода от награды достаточно велика. Мягкие ограничения в сочетании с границей KNOWN/UNKNOWN из MOReL (глава 8) – разумная отправная точка, но они делают нарушения маловероятными, а не невозможными; достаточно ли этого, зависит от цены нарушения. Дальше идут два инструмента, и ограничивают они разное: проекция обеспечивает предел на каждом шаге, лагранжиан – бюджет на ожидаемую стоимость.</p>
+<h3>Проекция</h3>
+<p><strong>Жёсткие ограничения</strong> гарантируют $g(s, a) \leq 0$ на каждом шаге. Вычислив действие политики $a_{raw} = \pi_\theta(s)$, проецируем его на допустимое множество:</p>
+<p><div class="math-display">$$a_{safe} = \arg\min_{a : g(s,a) \leq 0} \| a - a_{raw} \|^2$$</div></p>
+<p>Для прямоугольных ограничений это просто обрезка (clamp), для линейных – задача квадратичного программирования. Для сложных нелинейных ограничений нужен решатель прямо во время инференса. Гарантия ровно настолько хороша, насколько точна $g$: проекция держит допустимым <em>действие</em>, поэтому подходит для пределов, заданных на действия или на состояния, которые действие определяет напрямую.</p>
 <h3>CMDP и двойственность Лагранжа</h3>
-<p>Задача – <strong>ограниченная MDP (CMDP)</strong>: максимизировать $J(\pi)$ при $k$ ограничениях $J_{C_i}(\pi) \leq d_i$. Релаксация Лагранжа:</p>
-<p><div class="math-display">$$L(\pi, \lambda) = J(\pi) - \sum_{i=1}^k \lambda_i \bigl(J_{C_i}(\pi) - d_i\bigr)$$</div></p>
-<p><strong>Теорема 9.3 (Сильная двойственность, Altman 1999).</strong> Для любой допустимой CMDP с конечными пространствами состояний и действий и ограниченными наградами и штрафами:</p>
-<p><div class="math-display">$$\max_{\pi \in \Pi_C} J(\pi) = \min_{\lambda \geq 0}\; \max_\pi\; L(\pi, \lambda)$$</div></p>
-<p>Оптимальные множители удовлетворяют условиям дополняющей нежёсткости: $\lambda_i^*(J_{C_i}(\pi^*) - d_i) = 0$. Ограничение, выполняемое с запасом в оптимуме, имеет $\lambda_i^* = 0$.</p>
-<p><em>Доказательство через LP-двойственность на occupancy measures – в Приложении 9.C.</em></p>
-<p><strong>Что это означает на практике.</strong> Решение неограниченной задачи минимакса по $(\pi, \lambda)$ даёт точный ограниченный оптимум. Множитель $\lambda_i$ действует как цена: растёт при нарушении ограничения и падает когда политика имеет запас по ограничению.</p>
-<h3>Алгоритм седловой точки для Offline RL</h3>
-<p>В офлайн-случае $J(\pi)$ и $J_{C_i}(\pi)$ оцениваются через обученные Q-функции. Обучение чередует шаги:</p>
+<p>Многие ограничения естественно формулируются не для каждого шага, а для ожидаемой стоимости: бюджет на расход энергии, на ожидаемое число аварийных сигналов, на дисконтированное время вблизи предела. Это <strong>ограниченная MDP (CMDP)</strong>: максимизировать $J(\pi)$ при $k$ ограничениях $J_{C_i}(\pi) \leq d_i$, где $J_{C_i}$ – дисконтированная сумма сигнала стоимости $C_i \geq 0$. Релаксация Лагранжа:</p>
+<p><div class="math-display">$$L(\pi, \lambda) = J(\pi) - \sum_{i=1}^k \lambda_i \bigl(J_{C_i}(\pi) - d_i\bigr), \qquad \lambda_i \geq 0.$$</div></p>
+<p><strong>Теорема 9.2 (сильная двойственность; Altman, 1999).</strong> Для допустимой CMDP с конечными пространствами состояний и действий и ограниченными наградами и стоимостями, на классе стационарных стохастических политик:</p>
+<p><div class="math-display">$$\max_{\pi:\ J_{C_i}(\pi) \leq d_i} J(\pi) = \min_{\lambda \geq 0}\; \max_\pi\; L(\pi, \lambda)$$</div></p>
+<p>Оптимальные множители удовлетворяют условиям дополняющей нежёсткости: $\lambda_i^*\bigl(J_{C_i}(\pi^*) - d_i\bigr) = 0$. Ограничение, выполняемое в оптимуме с запасом, имеет $\lambda_i^* = 0$ и на оптимальную политику не влияет.</p>
+<p><em>Набросок доказательства через линейное программирование на occupancy measures – в Приложении 9.B.</em></p>
+<p><strong>Что это означает на практике.</strong> Множитель $\lambda_i$ действует как цена: растёт, пока ограничение нарушено, и падает, когда у политики есть запас. Две оговорки. Двойственность гарантирует оптимальное <em>значение</em>, но не то, что любой максимизатор $L(\cdot, \lambda^*)$ допустим: оптимум с ограничением может требовать стохастической политики, а детерминированный максимизатор при $\lambda^*$ может оказаться по ту сторону бюджета. И ограничение выполняется в среднем: политика может укладываться в $J_C \leq d$ в среднем и всё же нарушить предел в конкретный день; пошаговые пределы – задача проекции. За пределами конечного случая Paternain et al. (2019) показали, что у RL с ограничениями нулевой разрыв двойственности, хотя задача и не выпукла по политике, – при условии, что какая-то политика выполняет все ограничения строго (условие Слейтера), – а при богатой параметризации политики разрыв мал. Это и оправдывает прямо-двойственные обновления ниже для нейросетевых политик.</p>
+<h3>Прямо-двойственные обновления офлайн</h3>
+<p>В офлайн-случае $J(\pi)$ и $J_{C_i}(\pi)$ оцениваются через critics $Q_R$ и $Q_{C_i}$, обученные по логам для текущей политики и усреднённые по состояниям датасета. Обучение чередует шаги:</p>
 <p><div class="math-display">$$\theta \leftarrow \theta + \eta_\pi \nabla_\theta \hat{L} \qquad (\text{подъём по политике})$$</div></p>
 <p><div class="math-display">$$\lambda_i \leftarrow \max\!\bigl(0,\; \lambda_i + \eta_\lambda \cdot (\hat{J}_{C_i} - d_i)\bigr) \qquad (\text{подъём по } \lambda_i)$$</div></p>
-<p>$\lambda_i$ <em>растёт</em> когда стоимость превышает бюджет – нарушение становится дороже.</p>
+<p>$\lambda_i$ <em>растёт</em>, пока оценка стоимости превышает бюджет, – нарушение становится дороже.</p>
 <div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">LagrangianPolicyOptimizer</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Ограниченный Offline RL через прямо-двойственные (primal-dual) обновления седловой точки.</span>
-<span class="sd">    Добавляет к любой политике CQL/IQL учёт ограничений через лагранжиан.</span>
-<span class="sd">    λ параметризован в log-пространстве для гарантии λ ≥ 0.</span>
+<span class="sd">    Offline RL с ограничениями через прямо-двойственные (primal-dual) обновления.</span>
+<span class="sd">    По одному множителю на critic стоимости; λ ≥ 0 за счёт параметризации в log-пространстве.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">policy</span><span class="p">,</span> <span class="n">Q_reward</span><span class="p">,</span> <span class="n">Q_cost</span><span class="p">,</span>
-                 <span class="n">cost_threshold</span><span class="p">,</span> <span class="n">lambda_lr</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span>
-                 <span class="n">lambda_init</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cpu'</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">policy</span>   <span class="o">=</span> <span class="n">policy</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">Q_reward</span> <span class="o">=</span> <span class="n">Q_reward</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">Q_cost</span>   <span class="o">=</span> <span class="n">Q_cost</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">d</span>        <span class="o">=</span> <span class="n">cost_threshold</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">log_lam</span>  <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">lambda_init</span><span class="p">))))</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">lam_opt</span>  <span class="o">=</span> <span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">log_lam</span><span class="p">],</span> <span class="n">lr</span><span class="o">=</span><span class="n">lambda_lr</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">policy</span><span class="p">,</span> <span class="n">Q_reward</span><span class="p">,</span> <span class="n">Q_costs</span><span class="p">,</span> <span class="n">cost_thresholds</span><span class="p">,</span>
+                 <span class="n">lambda_lr</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span> <span class="n">lambda_init</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">entropy_coef</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cpu'</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_reward</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_costs</span> <span class="o">=</span> <span class="n">policy</span><span class="p">,</span> <span class="n">Q_reward</span><span class="p">,</span> <span class="n">Q_costs</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">d</span>            <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">cost_thresholds</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">entropy_coef</span> <span class="o">=</span> <span class="n">entropy_coef</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">log_lam</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">Q_costs</span><span class="p">),),</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">lambda_init</span><span class="p">))))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">lam_opt</span> <span class="o">=</span> <span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">log_lam</span><span class="p">],</span> <span class="n">lr</span><span class="o">=</span><span class="n">lambda_lr</span><span class="p">)</span>
 
     <span class="nd">@property</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">lam</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">lambdas</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_lam</span><span class="o">.</span><span class="n">exp</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">policy_step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">states</span><span class="p">,</span> <span class="n">pi_opt</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Прямой шаг: максимизация J_Q - λ*(J_C - d)."""</span>
+<span class="w">        </span><span class="sd">"""Прямой шаг: максимизация Q_R - Σ λ_i (Q_C_i - d_i) с энтропией в стиле SAC."""</span>
         <span class="n">actions</span><span class="p">,</span> <span class="n">log_probs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">states</span><span class="p">)</span>
-        <span class="n">q_r</span>        <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_reward</span><span class="p">(</span><span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">)</span>
-        <span class="n">q_c</span>        <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_cost</span><span class="p">(</span><span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">)</span>
-        <span class="n">lagrangian</span> <span class="o">=</span> <span class="n">q_r</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">lam</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span> <span class="o">*</span> <span class="p">(</span><span class="n">q_c</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span><span class="p">)</span>
-        <span class="n">pi_loss</span>    <span class="o">=</span> <span class="o">-</span><span class="p">(</span><span class="n">lagrangian</span> <span class="o">-</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">log_probs</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+        <span class="n">q_r</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_reward</span><span class="p">(</span><span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">)</span>                          <span class="c1"># (batch,)</span>
+        <span class="n">q_c</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">Qc</span><span class="p">(</span><span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">)</span> <span class="k">for</span> <span class="n">Qc</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_costs</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">lagrangian</span> <span class="o">=</span> <span class="n">q_r</span> <span class="o">-</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">lambdas</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span> <span class="o">*</span> <span class="p">(</span><span class="n">q_c</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span><span class="p">))</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">pi_loss</span> <span class="o">=</span> <span class="o">-</span><span class="p">(</span><span class="n">lagrangian</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">entropy_coef</span> <span class="o">*</span> <span class="n">log_probs</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
         <span class="n">pi_opt</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">();</span> <span class="n">pi_loss</span><span class="o">.</span><span class="n">backward</span><span class="p">();</span> <span class="n">pi_opt</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
-        <span class="k">return</span> <span class="p">{</span><span class="s1">'lagrangian'</span><span class="p">:</span> <span class="n">lagrangian</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span> <span class="s1">'lambda'</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">lam</span><span class="o">.</span><span class="n">item</span><span class="p">()}</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">dual_step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Двойственный шаг: подъём при нарушении – увеличиваем λ."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">dual_step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">states</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Двойственный шаг: λ_i растёт, пока стоимость ТЕКУЩЕЙ политики выше d_i."""</span>
         <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
-            <span class="n">q_c</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_cost</span><span class="p">(</span><span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">)</span>
-        <span class="n">cost_violation</span> <span class="o">=</span> <span class="n">q_c</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span>
-        <span class="n">dual_loss</span> <span class="o">=</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">lam</span> <span class="o">*</span> <span class="n">cost_violation</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
+            <span class="n">actions</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">states</span><span class="p">)</span>    <span class="c1"># не действия из логов</span>
+            <span class="n">q_c</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">Qc</span><span class="p">(</span><span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">)</span> <span class="k">for</span> <span class="n">Qc</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_costs</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">violations</span> <span class="o">=</span> <span class="n">q_c</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span>                             <span class="c1"># (k,)</span>
+        <span class="n">dual_loss</span> <span class="o">=</span> <span class="o">-</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">lambdas</span> <span class="o">*</span> <span class="n">violations</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">lam_opt</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">();</span> <span class="n">dual_loss</span><span class="o">.</span><span class="n">backward</span><span class="p">();</span> <span class="bp">self</span><span class="o">.</span><span class="n">lam_opt</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
-        <span class="k">return</span> <span class="p">{</span><span class="s1">'cost_violation'</span><span class="p">:</span> <span class="n">cost_violation</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span> <span class="s1">'lambda'</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">lam</span><span class="o">.</span><span class="n">item</span><span class="p">()}</span>
+        <span class="k">return</span> <span class="n">violations</span>
 </code></pre></div>
 
+<p>Двойственный шаг должен оценивать <em>текущую</em> политику, поэтому сэмплирует её действия: $Q_C$ на действиях из логов измерил бы стоимость поведенческой политики, и $\lambda$ не видела бы, что делает новая. Офлайн две вещи даются труднее, чем онлайн. Усреднение $Q_C$ по состояниям датасета оценивает стоимость на состояниях, которые посетили логи, а не на распределении начальных состояний, так что бюджет $d_i$ фактически задаётся в этой шкале. И critic стоимости ошибается в опасную сторону: действию вне носителя данных он может приписать сколь угодно низкую $\hat Q_C$, и политика поползёт к нему так же, как к переоценённым наградам в главе 2. Critic стоимости нужен пессимизм обратного знака – переоценивать стоимость вне носителя, – либо политика, удерживаемая на носителе методами глав 4–6.</p>
+<h3>Когда нужны жёсткие ограничения</h3>
+<ul>
+<li>Нарушение ограничения необратимо (повреждение оборудования, инцидент с безопасностью)</li>
+<li>Регуляторные требования требуют доказуемой гарантии, а не «обычно выполняется», – её может дать проекция при точно известной границе, но не ограничение на ожидаемую стоимость</li>
+<li>Граница ограничения точно известна</li>
+<li>Проекция при инференсе вычислительно осуществима</li>
+</ul>
 <hr />
 <h2>Часть IV: Когда физика помогает больше всего</h2>
-<p><strong>Покрытие данными</strong> – главный фактор. Чем реже датасет покрывает операционный диапазон, тем больше пользы от физики. Если данные покрывают 20% возможных рабочих состояний, физика – единственный осмысленный приор для остальных 80%.</p>
-<p><strong>Точность физики</strong> определяет подход:</p>
+<p>Не каждой задаче offline RL физика помогает одинаково. Ценность физических знаний зависит от трёх факторов.</p>
+<p><strong>Покрытие данными</strong> – главный из них. Чем реже датасет покрывает операционный диапазон, тем больше пользы от физики. Если данные покрывают 20% возможных рабочих состояний, физика – единственный осмысленный приор для остальных 80%.</p>
+<p><strong>Точность физики.</strong> Модель из первых принципов, объясняющая 90% динамики, очень ценна. Аналитическая модель, объясняющая лишь 30%, может навредить, если её ошибки систематические – то есть она уверенно и предсказуемо неправа. Прежде чем доверять физической модели, проверьте её на отложенной части данных.</p>
+<p><strong>Что именно ограничивает знание.</strong> Сохранение массы и энергии точно (с точностью до ошибок измерения), но ограничивает оно <em>модель</em>, а не политику: никакое действие не заставит массу исчезнуть, поэтому этим законам место в структуре модели динамики или в проверках её предсказаний. Жёсткие ограничения на <em>политику</em> – это операционные пределы: границы температуры, паспортные характеристики оборудования, уровни в баках. Эмпирические корреляции (вязкость – температура – состав) приближённы; используйте их как мягкие штрафы или как начальное приближение для сети остатка.</p>
 <table>
 <thead>
 <tr>
-<th>Тип ограничения</th>
+<th>Тип знания</th>
 <th>Надёжность</th>
-<th>Рекомендуемый метод</th>
+<th>Рекомендуемое применение</th>
 </tr>
 </thead>
 <tbody>
@@ -358,14 +445,14 @@
 <td>Структура модели динамики и проверка её предсказаний – политика нарушить его не может</td>
 </tr>
 <tr>
-<td>Операционные лимиты оборудования</td>
+<td>Операционные пределы оборудования</td>
 <td>Точное</td>
 <td>Мягкий штраф или проекция</td>
 </tr>
 <tr>
 <td>Эмпирические корреляции (вязкость, конверсия)</td>
 <td>Приближённое</td>
-<td>Мягкий штраф, слабое λ</td>
+<td>Мягкий штраф, малое $\lambda$</td>
 </tr>
 <tr>
 <td>Постоянные времени первого порядка</td>
@@ -374,20 +461,19 @@
 </tr>
 <tr>
 <td>Неизвестные возмущения</td>
-<td>Н/Д</td>
+<td>–</td>
 <td>Только нейросеть остатка</td>
 </tr>
 </tbody>
 </table>
 <p><strong>Практическая матрица решений:</strong></p>
-<div class="codehilite"><pre><span></span><code>                         Доступность физических знаний
-                    Нет             Частичная         Высокая
-               ┌──────────────────┬─────────────────┬──────────────────┐
-  Покрытие     Редкое   │  Pure BC        │ Штраф в          │ Гибридная мод.   │
-                         │  (Глава 1)      │ награде+MOReL    │ + MOReL          │
-  данных       Плотное  │  CQL / IQL      │ CQL + штраф      │ Гибрид + CQL     │
-                         │  (Гл. 4–5)      │                  │                  │
-               └──────────────────┴─────────────────┴──────────────────┘
+<div class="codehilite"><pre><span></span><code>                       Доступность физических знаний
+                    Нет          Частичная      Высокая
+                   ┌────────────┬──────────────┬──────────────┐
+Покрытие  Редкое   │  Pure BC   │ Штраф +      │ Гибрид +     │
+данных    ↓        │  (гл. 1)   │ MOReL        │ MOReL        │
+          Плотное  │ CQL / IQL  │ CQL + штраф  │ Гибрид + CQL │
+                   └────────────┴──────────────┴──────────────┘
 </code></pre></div>
 
 <p>«Гибрид + CQL» – это модельный метод, у которого пессимизм заложен в функцию ценности, а не в штраф за неопределённость, например COMBO (<a href="https://arxiv.org/abs/2102.08363">Yu et al., 2021</a>): CQL, обученный на реальных переходах и rollouts гибридной модели, с занижением Q-значений на синтетических. Это естественный выбор, когда неопределённости гибридного ансамбля нельзя доверять, потому что физика у его членов общая. D4RL-эталоны (стандартный набор офлайн-датасетов для симулированного управления в духе MuJoCo) находятся внизу слева: плотные данные, нет физики. Промышленный offline RL обычно находится в верхней строке, с редкими данными, и в одной из двух правых ячеек: частичная или хорошая физика.</p>
@@ -397,9 +483,15 @@
 <ol>
 <li><strong>Гибридный ансамбль</strong> (Часть II) вместо black-box ансамбля в MOPO/MOReL</li>
 <li><strong>Физическое формирование награды</strong> (Часть I) внутри синтетических rollouts</li>
-<li><strong>Оптимизатор Лагранжа</strong> (Часть III) для жёстких лимитов безопасности при обучении политики</li>
+<li><strong>Проекцию</strong> (Часть III) для пошаговых пределов оборудования и <strong>лагранжиан</strong> для бюджетов на ожидаемую стоимость</li>
 </ol>
-<p>Каждый уровень нацелен на свой вид отказа: гибридная модель устраняет физически некорректную экстраполяцию динамики; формирование награды штрафует траектории, дрейфующие к физической недопустимости; Лагранжиан обеспечивает учёт ограничений, которые должны выполняться безусловно во время rollout.</p>
+<p>Каждый уровень нацелен на свой вид отказа: гибридная модель устраняет физически некорректную экстраполяцию динамики; формирование награды штрафует траектории, дрейфующие к физической недопустимости; проекция держит каждое действие в известных пределах, а лагранжиан удерживает ожидаемую стоимость в бюджете. Глава 10 применяет первые два слоя к промышленному процессу и показывает, где они помогают, а где нет.</p>
+<hr />
+<h2>Дальнейшие направления</h2>
+<p><strong>Методы операторов Купмана.</strong> Нелинейная динамика становится линейной в подходящем латентном пространстве – собственном пространстве оператора Купмана. Если это пространство удаётся выучить или приблизить, модель динамики сильно упрощается: линейный прогноз, линейное распространение неопределённости и решаемая задача оптимального управления. Активная область исследований; для offline RL пока не стандартизована.</p>
+<p><strong>Гауссовские процессы.</strong> GP дают точную оценку неопределённости и естественно включают физическую структуру через выбор ядра. На больших датасетах они дороги, но очень эффективны, когда данных совсем мало – сотни переходов, а не тысячи.</p>
+<p><strong>Physics-informed нейросети (PINN).</strong> Вместо модели остатка физические уравнения вводятся как регуляризующая функция потерь при обучении сети. PINN, предсказывающую неверный знак известной производной, можно штрафовать прямо во время обучения. Подходит для любой архитектуры.</p>
+<p><strong>Структурированные пространства состояний.</strong> Если физика диктует определённую структуру пространства состояний (например, лагранжеву систему масса–пружина–демпфер), сеть можно ограничить архитектурами, которые эту структуру соблюдают (гамильтоновы и лагранжевы нейросети). Очень эффективно, когда структурное предположение верно, и хрупко, когда нет.</p>
 <hr />
 <h2>Итог</h2>
 <table>
@@ -421,58 +513,59 @@
 <tr>
 <td>Гибридная динамика</td>
 <td>Динамическая модель</td>
-<td>MOPO, MOReL</td>
+<td>MOPO, MOReL, COMBO</td>
 <td>Частичная физика; редкие данные</td>
 </tr>
 <tr>
-<td>Ограничение Лагранжа</td>
-<td>Целевая функция политики</td>
+<td>Проекция</td>
+<td>Выход политики</td>
 <td>Любой</td>
-<td>Жёсткие ограничения; необратимые нарушения</td>
+<td>Пошаговые прямоугольные/линейные пределы; критичная безопасность</td>
+</tr>
+<tr>
+<td>Лагранжиан</td>
+<td>Целевая функция политики</td>
+<td>Actor-critic методы (CQL, акторы в стиле SAC)</td>
+<td>Бюджеты на ожидаемую стоимость; сложные ограничения</td>
 </tr>
 </tbody>
 </table>
-<p>Physics-informed методы – это модульный слой, а не замена алгоритмов offline RL. Штраф в награде встраивается в CQL без изменения алгоритма. Гибридный ансамбль заменяет только сеть динамики в MOPO – логика rollouts и SAC остаются неизменными. Лагранжиан подключается к любому оптимизатору политики как модуль учёта ограничений.</p>
+<p>Physics-informed методы – это модульный слой, а не замена алгоритмов offline RL. Штраф в награде встраивается в CQL или IQL без изменения кода алгоритма. Гибридный ансамбль заменяет только сеть динамики в MOPO или MOReL – логика rollouts и SAC остаются неизменными. Лагранжиан подключается к actor-critic оптимизатору как модуль учёта ограничений. Сочетание физически обоснованной модели динамики с пессимистичным алгоритмом offline RL (MOReL + гибридный ансамбль) – естественная архитектура для промышленности, где данных мало, а предметных знаний много.</p>
 <p>Глава 10 разбирает промышленный кейс, показывая, как эти части складываются вместе на практике.</p>
 <hr />
 <h2>Литература</h2>
 <ul>
 <li>Yu, T., Kumar, A., Rafailov, R., Rajeswaran, A., Levine, S., &amp; Finn, C. (2021). <em>COMBO: Conservative Offline Model-Based Policy Optimization.</em> NeurIPS. <a href="https://arxiv.org/abs/2102.08363">arXiv:2102.08363</a>.</li>
 <li>Altman, E. (1999). <em>Constrained Markov Decision Processes.</em> CRC Press.</li>
-<li>Banerjee, C., Nguyen, T., Fookes, C., &amp; Raissi, M. (2023). <em>A Survey on Physics Informed Reinforcement Learning.</em> <a href="https://arxiv.org/abs/2309.01909">arXiv:2309.01909</a>.</li>
 <li>Paternain, S., Chamon, L. F. O., Calvo-Fullana, M., &amp; Ribeiro, A. (2019). <em>Constrained Reinforcement Learning Has Zero Duality Gap.</em> NeurIPS. <a href="https://arxiv.org/abs/1910.13393">arXiv:1910.13393</a>.</li>
+<li>Banerjee, C., Nguyen, T., Fookes, C., &amp; Raissi, M. (2023). <em>A Survey on Physics Informed Reinforcement Learning.</em> Expert Systems with Applications. <a href="https://arxiv.org/abs/2309.01909">arXiv:2309.01909</a>.</li>
 <li>Raissi, M., Perdikaris, P., &amp; Karniadakis, G. (2019). <em>Physics-Informed Neural Networks.</em> Journal of Computational Physics. <a href="https://arxiv.org/abs/1711.10561">arXiv:1711.10561</a>.</li>
-<li>Lusch, B., Kutz, J.N., &amp; Brunton, S.L. (2018). <em>Deep Learning for Universal Linear Embeddings of Nonlinear Dynamics.</em> Nature Communications.</li>
+<li>Liu, X.-Y., &amp; Wang, J.-X. (2021). <em>Physics-informed Dyna-style model-based deep reinforcement learning for dynamic control.</em> Proceedings of the Royal Society A, 477, 20210618. <a href="https://arxiv.org/abs/2108.00128">arXiv:2108.00128</a>.</li>
+<li>Lusch, B., Kutz, J.N., &amp; Brunton, S.L. (2018). <em>Deep Learning for Universal Linear Embeddings of Nonlinear Dynamics.</em> Nature Communications. <em>(Купман)</em></li>
+<li>García, J., &amp; Fernández, F. (2015). <em>A Comprehensive Survey on Safe Reinforcement Learning.</em> JMLR. <em>(методы с ограничениями)</em></li>
 <li>Levine, S. et al. (2020). <em>Offline Reinforcement Learning: Tutorial, Review, and Perspectives.</em> <a href="https://arxiv.org/abs/2005.01643">arXiv:2005.01643</a>.</li>
 </ul>
 <hr />
 <h2>Приложение 9.A – Доказательство Теоремы 9.1</h2>
 <p>Так как $\hat\pi_\lambda$ оптимальна в штрафной MDP, её штрафная отдача не меньше, чем у любой другой политики, в том числе у $\pi^*$:</p>
 <p><div class="math-display">$$J(\hat\pi_\lambda) - \lambda V_+(\hat\pi_\lambda) \geq J(\pi^*) - \lambda V_+(\pi^*)$$</div></p>
-<p>Политика $\pi^*$ допустима, поэтому $g \leq 0$ вдоль её траекторий и $V_+(\pi^*) = 0$. Отсюда</p>
+<p>Политика $\pi^*$ допустима, поэтому $V_+(\pi^*) = 0$. Отсюда</p>
 <p><div class="math-display">$$\lambda V_+(\hat\pi_\lambda) \leq J(\hat\pi_\lambda) - J(\pi^*)$$</div></p>
 <p>Левая часть неотрицательна, значит $J(\hat\pi_\lambda) \geq J(\pi^*)$. Разделив на $\lambda > 0$ и учитывая, что $|J(\pi)| \leq R_{max}/(1-\gamma)$ для любой политики, получаем</p>
 <p><div class="math-display">$$V_+(\hat\pi_\lambda) \leq \frac{J(\hat\pi_\lambda) - J(\pi^*)}{\lambda} \leq \frac{2\,R_{max}}{(1-\gamma)\,\lambda} \qquad \square$$</div></p>
 <hr />
-<h2>Приложение 9.B – Обоснование Предложения 9.2 (неформально)</h2>
-<p>Рассуждение ниже эвристическое: оно объясняет, почему остаток обычно проще выучить, чем полную динамику, но не является строгим доказательством.</p>
-<p><strong>Обозначения.</strong> Пусть $f^*$ – истинная динамика. Физическая модель имеет ошибку $\epsilon_{phys}(s,a) = f_{phys}(s,a) - f^*(s,a)$, нейросеть остатка – ошибку $\epsilon_{res}(s,a) = \hat f_{NN}(s,a) - (f^*(s,a) - f_{phys}(s,a))$.</p>
-<p><strong>Доказательство.</strong> По определению:</p>
-<p><div class="math-display">$$f_{hybrid}(s,a) - f^*(s,a) = f_{phys}(s,a) + \hat f_{NN}(s,a) - f^*(s,a) = \epsilon_{res}(s,a)$$</div></p>
-<p>Беря нормы и математическое ожидание по тестовому распределению $\rho$:</p>
-<p><div class="math-display">$$\mathbb{E}_\rho[\|f_{hybrid} - f^*\|] = \mathbb{E}_\rho[\|\epsilon_{res}\|]$$</div></p>
-<p>Цель остатка $\delta^* = f^* - f_{phys}$ имеет <strong>меньшую эффективную вариацию</strong> везде, где $f_{phys}$ точна: $\text{Var}(\delta^*) < \text{Var}(f^*)$ когда $f_{phys}$ положительно коррелирует с $f^*$. По стандартной теории аппроксимации функций (ограничения Радемахера), ошибка обобщения масштабируется со сложностью класса функций цели. Поскольку $\delta^*$ лежит в классе меньшей сложности, чем $f^*$, имеем $\epsilon_{res} < \epsilon_{BB}$ при той же мощности модели и объёме обучающей выборки. Если остаток явно ограничен вне данных (обычная MLP этого не гарантирует), то в OOD-областях $\hat f_{NN} \to 0$ и $f_{hybrid} \to f_{phys}$ – физически осмысленный fallback. $\square$</p>
-<hr />
-<h2>Приложение 9.C – Доказательство Теоремы 9.3 (Сильная двойственность)</h2>
-<p><strong>Переформулировка через occupancy measures.</strong> Определим нормированную дисконтированную occupancy measure:</p>
-<p><div class="math-display">$$d^\pi(s,a) = (1-\gamma)\sum_{t=0}^\infty \gamma^t \Pr^\pi(s_t=s,\, a_t=a)$$</div></p>
-<p>Множество допустимых occupancy measures – политоп, задаваемый потоковыми ограничениями Беллмана:</p>
-<p><div class="math-display">$$\sum_a d(s,a) = (1-\gamma)\,\mu_0(s) + \gamma \sum_{s',a'} P(s|s',a')\,d(s',a') \quad \forall s$$</div></p>
-<p>CMDP становится задачей LP: $\max_{d \in \mathcal{D}}\; \langle d, r \rangle$ при $\langle d, C_i \rangle \leq d_i$.</p>
-<p><strong>Двойственная LP.</strong> Вводя множители $\lambda \geq 0$ для ограничений по стоимости и $V(s)$ для потоковых ограничений, двойственная задача принимает вид неравенств Беллмана для модифицированной награды $r - \sum_i \lambda_i C_i$:</p>
-<p><div class="math-display">$$V(s) \geq r(s,a) - \textstyle\sum_i \lambda_i C_i(s,a) + \gamma \sum_{s'} P(s'|s,a)\,V(s') \quad \forall s,a$$</div></p>
-<p><strong>Сильная двойственность.</strong> Прямая LP допустима (по условию) и ограничена (награды и штрафы ограничены). По теореме о сильной двойственности LP (лемма Фаркаша–Минковского) прямой и двойственный оптимумы совпадают. Двойственные переменные $\lambda_i \geq 0$ – это в точности множители Лагранжа для ограничений по стоимости.</p>
-<p><strong>Дополняющая нежёсткость.</strong> В оптимуме $\lambda_i^* (\langle d^*, C_i \rangle - d_i) = 0$ для всех $i$. Это означает: $\lambda_i^* > 0$ только когда $i$-е ограничение активно ($J_{C_i}(\pi^*) = d_i$). Неактивные ограничения имеют $\lambda_i^* = 0$ и не влияют на оптимальную политику. $\square$</p></main>
+<h2>Приложение 9.B – Набросок доказательства Теоремы 9.2 (сильная двойственность)</h2>
+<p><strong>Occupancy measures.</strong> Для стационарной политики $\pi$ определим нормированную дисконтированную occupancy measure:</p>
+<p><div class="math-display">$$\nu^\pi(s,a) = (1-\gamma)\sum_{t=0}^\infty \gamma^t \Pr\nolimits^\pi(s_t=s,\, a_t=a),$$</div></p>
+<p>так что $J(\pi) = \langle \nu^\pi, r\rangle / (1-\gamma)$ и $J_{C_i}(\pi) = \langle \nu^\pi, C_i\rangle / (1-\gamma)$. Occupancy measures всех политик образуют политоп, задаваемый потоковыми ограничениями Беллмана:</p>
+<p><div class="math-display">$$\sum_a \nu(s,a) = (1-\gamma)\,\mu_0(s) + \gamma \sum_{s',a'} P(s \mid s',a')\,\nu(s',a') \quad \forall s, \qquad \nu \geq 0,$$</div></p>
+<p>где $\mu_0$ – распределение начальных состояний. Любая $\nu$ из политопа порождается стационарной стохастической политикой $\pi(a \mid s) = \nu(s,a) / \sum_{a'} \nu(s,a')$.</p>
+<p><strong>CMDP как задача LP.</strong> Максимизировать $\langle \nu, r\rangle$ на политопе при $\langle \nu, C_i\rangle \leq (1-\gamma)\,d_i$ для каждого $i$.</p>
+<p><strong>Двойственная задача.</strong> С множителями $\lambda_i \geq 0$ для ограничений по стоимости и $V(s)$ для потоковых ограничений двойственная задача имеет вид</p>
+<p><div class="math-display">$$\min_{V,\ \lambda \geq 0}\ (1-\gamma)\Bigl(\sum_s \mu_0(s) V(s) + \sum_i \lambda_i d_i\Bigr) \quad \text{при} \quad V(s) \geq r(s,a) - \sum_i \lambda_i C_i(s,a) + \gamma \sum_{s'} P(s' \mid s,a)\,V(s') \ \ \forall s,a.$$</div></p>
+<p>Ограничения – это неравенства Беллмана для обычной MDP с наградой $r - \sum_i \lambda_i C_i$, поэтому при фиксированном $\lambda$ внутренний минимум по $V$ – оптимальное значение этой MDP, то есть $\max_\pi L(\pi,\lambda)$ с точностью до множителя $1-\gamma$.</p>
+<p><strong>Сильная двойственность.</strong> Прямая LP допустима по условию и ограничена, поскольку награды ограничены. По теореме о сильной двойственности LP прямой и двойственный оптимумы совпадают – это и есть утверждение теоремы; двойственные переменные $\lambda_i$ – в точности множители Лагранжа для ограничений по стоимости.</p>
+<p><strong>Дополняющая нежёсткость.</strong> В оптимуме $\lambda_i^* \bigl(\langle \nu^*, C_i\rangle - (1-\gamma) d_i\bigr) = 0$ для всех $i$: $\lambda_i^* > 0$ только когда $i$-е ограничение активно ($J_{C_i}(\pi^*) = d_i$). Неактивные ограничения имеют $\lambda_i^* = 0$ и на оптимальную политику не влияют. Поскольку оптимальная $\nu^*$ – вершина политопа, рассечённого ограничениями по стоимости, а не самого потокового политопа, порождаемая ею политика может требовать рандомизации. $\square$</p></main>
 <nav class="chapter-nav">
 <a href="/offline-rl-book/ru/chapter8.html" class="prev"><span class="nav-label">← Previous</span><span class="nav-title">Модельный Offline RL (MOPO, MOReL)</span></a>
     <a href="/offline-rl-book/ru/chapter10.html" class="next"><span class="nav-label">Next →</span><span class="nav-title">Промышленные применения</span></a>

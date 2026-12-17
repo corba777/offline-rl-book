@@ -181,8 +181,9 @@ class PhysicsRewardWrapper:
     Compatible with any offline RL algorithm: apply to the dataset's
     reward column or inside synthetic rollouts.
 
-    Chapter 9 heuristic: the optimality gap ≤ 2*C_max / ((1-γ)*λ).
-    Use calibrate_lambda() to set λ from data.
+    Chapter 9, Theorem 9.1: the optimal penalized policy earns at least the
+    constrained optimum, and its discounted violation is at most
+    2*R_max / ((1-γ)*λ). Use calibrate_lambda() to set λ from data.
     """
 
     def __init__(self, base_reward: Callable,
@@ -356,8 +357,9 @@ class HybridDynamicsNet(nn.Module):
 
     Training loss = NLL of next_state under predicted Gaussian.
 
-    Proposition 9.2 (informal): hybrid error ≤ residual_error + physics_error,
-    with residual_error < black_box_error on same data (smaller target amplitude).
+    The hybrid's error is the residual network's error on the target
+    f* - f_phys; it beats a black box when that target is easier to learn
+    (Chapter 9, "Why This Helps Offline RL").
     """
 
     def __init__(self, state_dim:  int,
@@ -671,8 +673,14 @@ class LagrangianPolicyOptimizer:
     """
     Constrained offline RL via primal-dual saddle-point updates.
 
-    Theorem 9.3 (Altman, 1999): strong duality holds for CMDPs.
-    The minimax over (policy, lambda) gives the exact constrained optimum.
+    Theorem 9.2 (Altman, 1999): strong duality holds for finite CMDPs, so the
+    minimax over (policy, lambda) has the constrained optimal value. The
+    constrained optimum may need a stochastic policy, and the constraint
+    holds in expectation, not at every step.
+
+    Offline caveat: Q_cost is learned from logs and can underestimate the cost
+    of actions outside the data; keep the policy on the support (CQL, IQL) or
+    make the cost critic pessimistic (overestimate cost off support).
 
     Primal step: maximize J_Q(θ) - Σ λᵢ (J_Cᵢ(θ) - dᵢ)
     Dual step:   λᵢ ← max(0, λᵢ + η_λ * (J_Cᵢ - dᵢ))
@@ -684,10 +692,9 @@ class LagrangianPolicyOptimizer:
             policy, Q_reward, [Q_cost_1, Q_cost_2],
             cost_thresholds=[0.1, 0.05])
 
-        for batch in dataloader:
-            s, a = batch
+        for s in state_batches:
             lagrangian.policy_step(s, pi_optimizer)
-            lagrangian.dual_step(s, a)
+            lagrangian.dual_step(s)
     """
 
     def __init__(self, policy:           nn.Module,
@@ -746,14 +753,16 @@ class LagrangianPolicyOptimizer:
             'lambdas':       self.lambdas.detach().cpu().tolist(),
         }
 
-    def dual_step(self, states:  torch.Tensor,
-                  actions: torch.Tensor) -> Dict:
+    def dual_step(self, states: torch.Tensor) -> Dict:
         """
         Dual update: ascend on violation (increase λ when cost > budget).
         Gradient of L w.r.t. λᵢ = -(J_Cᵢ - dᵢ) = dᵢ - J_Cᵢ
         → minimize dual = ascend on (J_Cᵢ - dᵢ).
+        The cost is that of the CURRENT policy: its actions are sampled here.
+        Evaluating Q_C at the logged actions would price the behavior policy.
         """
         with torch.no_grad():
+            actions, _ = self.policy.sample(states)
             q_c = torch.stack([Qc(states, actions) for Qc in self.Q_costs],
                                dim=1)                               # (batch, k)
 
@@ -992,8 +1001,14 @@ def run_demo(device: str = 'cpu', quick: bool = False) -> None:
         device          = device,
     )
     print(f"  Initial lambda: {lagrangian.lambdas.tolist()}")
-    print("  (Full training loop would alternate policy_step / dual_step)")
-    print("  See LagrangianPolicyOptimizer docstring for usage.")
+    # A few alternating steps on dataset states, to exercise the interface;
+    # the critics are untrained here, so the numbers mean nothing yet.
+    pi_opt = optim.Adam(policy.parameters(), lr=3e-4)
+    s_batch = torch.FloatTensor(norm_dataset['states'][:256]).to(device)
+    for _ in range(3):
+        lagrangian.policy_step(s_batch, pi_opt)
+        info = lagrangian.dual_step(s_batch)
+    print(f"  After 3 primal-dual steps: lambda = {info['lambdas']}")
 
     # ── Summary ────────────────────────────────────────────────────────────
     print("\n" + "=" * 65)

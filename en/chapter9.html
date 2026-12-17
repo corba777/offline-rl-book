@@ -67,23 +67,32 @@
 <h2>Why Physics?</h2>
 <p>Chapters 4–8 treated the world as a black box: we fed in states and actions, observed next states and rewards, and let neural networks figure out the rest. For benchmark tasks like MuJoCo locomotion this is fine – the environment is a simulation, data is plentiful, and there are no hard physical constraints that must hold.</p>
 <p>Industrial processes are different. Three things distinguish them:</p>
-<p><strong>Data is scarce and narrow.</strong> A manufacturing line runs in a small region of its theoretical operating envelope – the operator keeps it there deliberately. An offline dataset from six months of normal operation may contain almost no examples of the process near its physical limits. Any model that tries to reason about those regions is extrapolating.</p>
-<p><strong>Physical laws are partially known.</strong> For most industrial systems, engineers know a great deal: conservation of mass and energy, thermodynamic relationships, transport phenomena, first-order dynamics. This knowledge is imperfect (real systems have unmeasured disturbances, aging equipment, composition variation) but it is not zero. Ignoring it wastes a free source of information.</p>
-<p><strong>Violations of physics are costly.</strong> A policy that violates a mass balance might command an impossible setpoint. A model that predicts temperature decreasing when heat is added is not just inaccurate – it will produce a control policy that actively damages the process.</p>
+<p><strong>Data is scarce and narrow.</strong> A manufacturing line runs in a small region of its theoretical operating envelope – the operator keeps it there deliberately. An offline dataset from six months of normal operation may contain almost no examples of the process near its physical limits. Any model that tries to reason about those regions is extrapolating, with nothing in the data to correct it.</p>
+<p><strong>Physical laws are partially known.</strong> For most industrial systems, engineers know a great deal: conservation of mass and energy, thermodynamic relationships, transport delays, first-order dynamics with measured time constants. This knowledge is imperfect (real systems have unmeasured disturbances, aging equipment, composition variation) but it is not zero. Ignoring it wastes a free source of information.</p>
+<p><strong>Violations of physics are costly.</strong> A policy that violates a mass balance might command an impossible setpoint. A model that predicts temperature decreasing when heat is added is not just inaccurate – it will produce a control policy that actively damages the process. In a simulator a bad action only earns a low reward; on a real line a physical violation can be irreversible.</p>
 <p>Physics-informed offline RL exploits known structure in three places:</p>
 <ol>
 <li><strong>Reward shaping</strong> – encode physical constraints as soft penalties in the reward signal</li>
-<li><strong>Hybrid dynamics model</strong> – replace the pure black-box ensemble with a model that respects known physics exactly and learns the unknown residual</li>
-<li><strong>Constraint-based policy</strong> – embed hard constraints directly into policy optimization (brief treatment, as this overlaps with safe RL)</li>
+<li><strong>Hybrid dynamics model</strong> – replace the pure black-box ensemble with a model that starts from known physics and learns the unknown residual</li>
+<li><strong>Constrained policy optimization</strong> – projection for limits that must hold at every step, and Lagrangian duality for budgets on expected cost</li>
 </ol>
+<p>Each is a layer on top of the algorithms of Chapters 4–8, not a replacement for them.</p>
 <hr />
 <h2>Part I: Physics as Reward Shaping</h2>
 <h3>The Idea</h3>
 <p>The simplest way to use physics: add penalty terms to the reward whenever the system violates known constraints. This works with <em>any</em> offline RL algorithm – CQL, IQL, MOPO – without changing the algorithm itself.</p>
-<p>For a process with state $s = (x_1, \ldots, x_n)$ and known constraint $g(s) \leq 0$:</p>
-<p><div class="math-display">$$\tilde{r}(s, a, s') = r(s, a) - \lambda \cdot \max\bigl(0,\ g(s')\bigr)$$</div></p>
-<p>The $\max(0, \cdot)$ activates the penalty only when the constraint is violated; inside the feasible region it contributes nothing. $\lambda$ controls the trade-off between reward maximization and constraint satisfaction.</p>
+<p>For a constraint $g(s, a, s') \leq 0$, where a larger value means a worse violation, define the penalized reward:</p>
+<p><div class="math-display">$$\tilde{r}(s, a, s') = r(s, a) - \lambda \cdot \max\bigl(0,\ g(s, a, s')\bigr)$$</div></p>
+<p>The $\max(0, \cdot)$ activates the penalty only when the constraint is violated; inside the feasible region it contributes nothing. $\lambda$ controls the trade-off between reward maximization and constraint satisfaction. The penalty turns a constrained problem – maximize reward while respecting the constraint – into an ordinary MDP with a modified reward, which any offline RL algorithm can solve directly. What that convenience costs is the subject of the next subsection.</p>
 <p>The same constraint functions appear in two roles in this chapter and the next, and it helps to keep them apart. Applied to logged or synthetic transitions as a <strong>reward penalty</strong>, $g$ discourages the <em>policy</em> from steering the process toward states that violate the constraint. Applied to the predictions of a learned dynamics model, the same functions check whether the <em>model</em> is physically consistent; there they act as a training loss or a diagnostic, not as a reward. Bounds and conservation laws serve both roles. Monotonicity and first-order consistency checks are mainly about the model: on real logged data they flag transitions that the simple physics fails to explain.</p>
+<h3>The Price of a Soft Penalty</h3>
+<p>How far is the solution of the penalized problem from that of the constrained one? Write the discounted violation of a policy as</p>
+<p><div class="math-display">$$V_+(\pi) = \mathbb{E}_\pi\Bigl[\sum_t \gamma^t \max\bigl(0,\ g(s_t, a_t, s_{t+1})\bigr)\Bigr] \geq 0,$$</div></p>
+<p>and take as the constrained problem: maximize $J(\pi)$ subject to $V_+(\pi) = 0$ – the constraint holds, with probability one, along the policy's trajectories.</p>
+<p><strong>Theorem 9.1 (price of a soft penalty).</strong> Let $|r| \leq R_{max}$, let the constrained problem be feasible with optimal policy $\pi^*$, and let $\hat\pi_\lambda$ be an optimal policy of the penalized MDP. Then</p>
+<p><div class="math-display">$$J(\hat\pi_\lambda) \geq J(\pi^*), \qquad V_+(\hat\pi_\lambda) \leq \frac{J(\hat\pi_\lambda) - J(\pi^*)}{\lambda} \leq \frac{2\,R_{max}}{(1-\gamma)\,\lambda}.$$</div></p>
+<p><em>Proof in Appendix 9.A.</em></p>
+<p>The penalized problem never loses reward against the constrained one: whatever $\hat\pi_\lambda$ earns above $J(\pi^*)$ it pays for with violations, and the violation shrinks as $1/\lambda$. If $\hat\pi_\lambda$ happens to be violation-free, it is optimal for the constrained problem as well. A large $\lambda$ pushes the solution toward feasibility, but the penalty then dominates the reward and makes the optimization harder. The theorem is about exact optima. An offline learner only approximates $\hat\pi_\lambda$ from logs, so the bound says how $\lambda$ trades reward for violations; it does not certify that a trained policy is safe.</p>
 <h3>Types of Physical Constraints</h3>
 <p><strong>Monotone relationships.</strong> Many physical relationships are guaranteed to be monotone. Viscosity of a liquid decreases with temperature (for most fluids in normal operating ranges). Conversion in a reactor increases with residence time up to some limit. If the learned dynamics model predicts the wrong sign, it is physically wrong.</p>
 <p>On logged transitions, for a variable $x$ known to fall during normal operation, the constraint compares the observed change with its allowed sign:</p>
@@ -142,35 +151,42 @@
 <p>A first-order process with known time constant $\tau$ and gain $K$ satisfies:</p>
 <p><div class="math-display">$$x_{t+1} \approx x_t + \frac{\Delta t}{\tau}(K \cdot u_t - x_t)$$</div></p>
 <p>If the learned model's prediction deviates significantly from this, the deviation is a constraint violation:</p>
-<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">first_order_consistency</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">next_state</span><span class="p">,</span>
-                             <span class="n">tau</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">K</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">0.05</span><span class="p">):</span>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">first_order_constraint</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">next_state</span><span class="p">,</span>
+                           <span class="n">state_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">action_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+                           <span class="n">tau</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">K</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">0.05</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Physics penalty: predicted next state should be consistent with</span>
+<span class="sd">    Physics penalty: the next state should be consistent with</span>
 <span class="sd">    first-order dynamics x_{t+1} ≈ x_t + dt/tau * (K*u - x_t).</span>
 <span class="sd">    """</span>
-    <span class="n">x</span>    <span class="o">=</span> <span class="n">state</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>    <span class="c1"># process variable</span>
-    <span class="n">u</span>    <span class="o">=</span> <span class="n">action</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>   <span class="c1"># control input</span>
+    <span class="n">x</span>      <span class="o">=</span> <span class="n">state</span><span class="p">[:,</span> <span class="n">state_idx</span><span class="p">]</span>     <span class="c1"># process variable</span>
+    <span class="n">u</span>      <span class="o">=</span> <span class="n">action</span><span class="p">[:,</span> <span class="n">action_idx</span><span class="p">]</span>   <span class="c1"># control input</span>
     <span class="n">x_phys</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="p">(</span><span class="n">dt</span> <span class="o">/</span> <span class="n">tau</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">K</span> <span class="o">*</span> <span class="n">u</span> <span class="o">-</span> <span class="n">x</span><span class="p">)</span>
-    <span class="n">x_pred</span> <span class="o">=</span> <span class="n">next_state</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>
-    <span class="n">violation</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x_pred</span> <span class="o">-</span> <span class="n">x_phys</span><span class="p">)</span> <span class="o">-</span> <span class="n">tol</span><span class="p">,</span> <span class="nb">min</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">violation</span>
+    <span class="n">x_pred</span> <span class="o">=</span> <span class="n">next_state</span><span class="p">[:,</span> <span class="n">state_idx</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x_pred</span> <span class="o">-</span> <span class="n">x_phys</span><span class="p">)</span> <span class="o">-</span> <span class="n">tol</span><span class="p">,</span> <span class="nb">min</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
 </code></pre></div>
 
 <h3>Choosing $\lambda$</h3>
-<p>The penalty weight $\lambda$ has the same role as $\alpha$ in CQL: too small and violations persist; too large and the policy becomes overly conservative, ignoring the reward signal.</p>
+<p>The penalty weight $\lambda$ has the same role as $\alpha$ in CQL: too small and violations persist; too large and the policy becomes overly conservative, ignoring the reward signal. Theorem 9.1 says how fast violations fall with $\lambda$; it does not say which $\lambda$ to pick.</p>
 <p>The book's code calibrates $\lambda$ with <code>calibrate_lambda</code> in <code>physics_informed.py</code>, which Chapter 10 reuses. It compares two per-step quantities measured on the dataset – the average reward magnitude $\overline{|r|}$ and a reference violation $C_{ref}$, the largest violation in the whole dataset (or, with <code>quantile=0.95</code>, a high quantile of the violations, which one outlier cannot move; and a small tolerance, with a warning, if there are none) – and sets</p>
 <p><div class="math-display">$$\lambda = k \cdot \frac{\overline{|r|}}{C_{ref}}, \qquad k = 10 \text{ by default},$$</div></p>
 <p>so that a violation of size $C_{ref}$ costs as much as $k$ average steps of reward. The units work out: $\lambda g$ is a reward whatever the units of $g$. If $g$ is measured in different units, $\lambda$ rescales inversely and the penalty does not change; if rewards are scaled up, $\lambda$ scales up with them. This is still a heuristic, not a guarantee – $k$ encodes how bad a violation is relative to ordinary tracking error, which is an engineering judgment.</p>
 <div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">calibrate_lambda</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">constraint_fn</span><span class="p">,</span> <span class="n">base_reward_fn</span><span class="p">,</span>
-                     <span class="n">cost_ratio</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cpu'</span><span class="p">):</span>
+                     <span class="n">cost_ratio</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span> <span class="n">quantile</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cpu'</span><span class="p">):</span>
     <span class="c1"># The whole dataset: logs are often sorted by regime, and a prefix can miss</span>
     <span class="c1"># the rare episodes in which violations happen.</span>
     <span class="n">s</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
     <span class="n">a</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'actions'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
     <span class="n">s2</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'next_states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
     <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
-        <span class="n">c_ref</span>  <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">constraint_fn</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">s2</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span> <span class="n">tol</span><span class="p">)</span>
+        <span class="n">g</span>      <span class="o">=</span> <span class="n">constraint_fn</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">s2</span><span class="p">)</span>
         <span class="n">r_mean</span> <span class="o">=</span> <span class="n">base_reward_fn</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">s2</span><span class="p">)</span><span class="o">.</span><span class="n">abs</span><span class="p">()</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
+    <span class="n">pos</span> <span class="o">=</span> <span class="n">g</span><span class="p">[</span><span class="n">g</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">pos</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">c_ref</span> <span class="o">=</span> <span class="n">tol</span>      <span class="c1"># no violations in the data: the code warns here</span>
+    <span class="k">elif</span> <span class="n">quantile</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">c_ref</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">pos</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span> <span class="n">tol</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">c_ref</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">quantile</span><span class="p">(</span><span class="n">pos</span><span class="p">,</span> <span class="n">quantile</span><span class="p">)</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span> <span class="n">tol</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">cost_ratio</span> <span class="o">*</span> <span class="n">r_mean</span> <span class="o">/</span> <span class="n">c_ref</span>
 </code></pre></div>
 
@@ -184,16 +200,16 @@
 <p>Outside the data support, a pure black-box model will extrapolate in whatever direction its weights happen to point – which often violates physics. The epistemic uncertainty from ensemble disagreement partially guards against this, but it cannot distinguish "uncertain because data is sparse" from "uncertain because the model is physically wrong."</p>
 <p>A <strong>hybrid model</strong> splits the prediction into two parts:</p>
 <p><div class="math-display">$$s'_{hybrid} = \underbrace{f_{phys}(s, a)}_{\text{known physics}} + \underbrace{f_{NN}(s, a; \theta)}_{\text{learned residual}}$$</div></p>
-<p>The physics component $f_{phys}$ is an analytical function derived from domain knowledge – it is exact (by assumption) but incomplete (it misses unmodeled effects, disturbances, nonlinearities). The neural residual $f_{NN}$ learns what the physics gets wrong. One practical trap: $f_{phys}$ is written in physical units, while the networks usually train on normalized states. Apply the physics to de-normalized states and re-normalize its output before adding the residual; Chapter 10's <code>Units</code> helper does exactly this, and skipping it makes the physics prior silently wrong.</p>
+<p>The physics component $f_{phys}$ is an analytical function derived from domain knowledge – it has no trainable parameters and is exact by assumption but incomplete (it misses unmodeled effects, disturbances, nonlinearities). The neural residual $f_{NN}$ learns what the physics gets wrong. Because the residual is unconstrained, the sum no longer obeys a conservation law exactly even when $f_{phys}$ does; "starts from physics" is the accurate description, not "respects physics". One practical trap: $f_{phys}$ is written in physical units, while the networks usually train on normalized states. Apply the physics to de-normalized states and re-normalize its output before adding the residual; Chapter 10's <code>Units</code> helper does exactly this, and skipping it makes the physics prior silently wrong.</p>
 <h3>Why This Helps Offline RL</h3>
 <p><strong>Better extrapolation – if the residual is kept small.</strong> The physics component provides a principled prediction even where data is sparse. A plain MLP residual, however, does not shrink to zero away from the data: like any neural network with SiLU or ReLU units, it extrapolates in whatever direction its weights happen to point. To get the intended fallback to physics, make the residual distance-aware – penalize its magnitude, or scale it down as inputs move away from the training data.</p>
-<p><strong>Smaller residuals = easier learning.</strong> If the physics model captures 80% of the dynamics, the neural network only needs to learn the remaining 20%. With the same dataset size, the residual model tends to converge faster and generalize better – provided the physics is structurally right.</p>
+<p><strong>Smaller residuals = easier learning.</strong> If the physics model captures 80% of the dynamics, the neural network only needs to learn the remaining 20%. With the same dataset size, the residual model tends to converge faster and generalize better – provided the physics is structurally right. How much easier is easy to state. The hybrid's error is exactly the residual network's error on its target $\delta^* = f^* - f_{phys}$, where $f^*$ is the true dynamics; the physics error does not add to it, because the residual absorbs it. So the hybrid wins when $\delta^*$ is easier to learn than $f^*$. Variance is a rough proxy for that: $\operatorname{Var}(\delta^*) < \operatorname{Var}(f^*)$ exactly when $2\operatorname{Cov}(f^*, f_{phys}) > \operatorname{Var}(f_{phys})$. Correlating with the truth is not enough; the physics has to track it. A model with the right sign but twice the true gain already gains nothing.</p>
 <p><strong>Uncertainty: a caveat rather than a gain.</strong> Ensemble disagreement now measures uncertainty about the residual only. Every member shares the same <code>physics_fn</code>, so where the physics itself is wrong the members agree, and the ensemble reports low uncertainty exactly where it should report high. Combined with MOReL's HALT threshold, this can extend the KNOWN region into places where the model is wrong. Ensembling over physics parameters (for example, sampling $\tau$ and $K$ from plausible ranges) or distance-aware residuals reduce the problem.</p>
 <h3>Formalization</h3>
 <p>Let $f_{phys}(s, a)$ be the known physics model (deterministic, no parameters). The residual network predicts a Gaussian over the residual:</p>
 <p><div class="math-display">$$\hat{f}_{NN}(s, a; \theta) = \bigl(\mu_\theta(s, a),\ \sigma^2_\theta(s, a)\bigr)$$</div></p>
-<p>The full prediction is:</p>
-<p><div class="math-display">$$s' \sim \mathcal{N}\!\bigl(f_{phys}(s, a) + \mu_\theta(s, a),\ \sigma^2_\theta(s, a) \cdot I\bigr)$$</div></p>
+<p>The full prediction is a drop-in replacement for the probabilistic models of MOPO and MOReL:</p>
+<p><div class="math-display">$$s' \sim \mathcal{N}\!\bigl(f_{phys}(s, a) + \mu_\theta(s, a),\ \text{diag}\,\sigma^2_\theta(s, a)\bigr)$$</div></p>
 <p>Training minimizes the NLL of the residual $\delta = s' - f_{phys}(s, a)$:</p>
 <p><div class="math-display">$$\mathcal{L}(\theta) = \mathbb{E}_{(s,a,s') \sim \mathcal{D}} \!\left[\frac{\|\delta - \mu_\theta\|^2}{2\sigma^2_\theta} + \frac{1}{2}\log \sigma^2_\theta \right]$$</div></p>
 <p>This is identical to training the probabilistic ensemble in Chapter 8, except the <em>target</em> is the residual $\delta$ rather than the full $s'$.</p>
@@ -216,8 +232,6 @@
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">physics_fn</span> <span class="o">=</span> <span class="n">physics_fn</span>
 
-        <span class="c1"># Residual network: smaller than a pure black-box model</span>
-        <span class="c1"># because residuals are smoother and lower-amplitude</span>
         <span class="n">inp</span> <span class="o">=</span> <span class="n">state_dim</span> <span class="o">+</span> <span class="n">action_dim</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">trunk</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Sequential</span><span class="p">(</span>
             <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">inp</span><span class="p">,</span> <span class="n">hidden_dim</span><span class="p">),</span> <span class="n">nn</span><span class="o">.</span><span class="n">SiLU</span><span class="p">(),</span>
@@ -226,15 +240,14 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">mean_head</span>    <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">hidden_dim</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">log_var_head</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">hidden_dim</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">)</span>
 
-        <span class="c1"># Tighter log_var bounds for residuals (smaller magnitude expected)</span>
+        <span class="c1"># Tighter log_var bounds than a pure black box: residuals are smaller</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">min_log_var</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="o">-</span><span class="mf">8.0</span> <span class="o">*</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">state_dim</span><span class="p">))</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">max_log_var</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="o">-</span><span class="mf">1.0</span> <span class="o">*</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">state_dim</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
                 <span class="n">action</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Returns (mean_next_state, log_var_residual)."""</span>
-        <span class="c1"># Physics prediction (no gradient needed)</span>
-        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+<span class="w">        </span><span class="sd">"""Returns (mean_next_state, log_var). Mean = physics + residual."""</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>                   <span class="c1"># analytical, no gradient</span>
             <span class="n">phys</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">physics_fn</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">)</span>
 
         <span class="n">h</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">trunk</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">],</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
@@ -242,45 +255,46 @@
         <span class="n">log_var</span>       <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_var_head</span><span class="p">(</span><span class="n">h</span><span class="p">)</span>
         <span class="n">log_var</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_log_var</span> <span class="o">-</span> <span class="n">F</span><span class="o">.</span><span class="n">softplus</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">max_log_var</span> <span class="o">-</span> <span class="n">log_var</span><span class="p">)</span>
         <span class="n">log_var</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">min_log_var</span> <span class="o">+</span> <span class="n">F</span><span class="o">.</span><span class="n">softplus</span><span class="p">(</span><span class="n">log_var</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">min_log_var</span><span class="p">)</span>
-
-        <span class="c1"># Combine: full prediction = physics + residual</span>
         <span class="k">return</span> <span class="n">phys</span> <span class="o">+</span> <span class="n">residual_mean</span><span class="p">,</span> <span class="n">log_var</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">nll_loss</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">action</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
                  <span class="n">next_state</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Gaussian NLL of the full next_state; `mean` already includes the physics, so the network fits the residual."""</span>
         <span class="n">mean</span><span class="p">,</span> <span class="n">log_var</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">forward</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">)</span>
-        <span class="c1"># The target is the full next_state; mean already includes physics</span>
-        <span class="n">var</span> <span class="o">=</span> <span class="n">log_var</span><span class="o">.</span><span class="n">exp</span><span class="p">()</span>
-        <span class="n">nll</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">log_var</span> <span class="o">+</span> <span class="p">(</span><span class="n">next_state</span> <span class="o">-</span> <span class="n">mean</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">var</span><span class="p">)</span>
+        <span class="n">var</span>  <span class="o">=</span> <span class="n">log_var</span><span class="o">.</span><span class="n">exp</span><span class="p">()</span>
+        <span class="n">nll</span>  <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">log_var</span> <span class="o">+</span> <span class="p">(</span><span class="n">next_state</span> <span class="o">-</span> <span class="n">mean</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">var</span><span class="p">)</span>
         <span class="n">loss</span> <span class="o">=</span> <span class="n">nll</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
-        <span class="n">bound_reg</span> <span class="o">=</span> <span class="mf">0.01</span> <span class="o">*</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">max_log_var</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">min_log_var</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
-        <span class="k">return</span> <span class="n">loss</span> <span class="o">+</span> <span class="n">bound_reg</span><span class="p">,</span> <span class="p">{</span>
-            <span class="s1">'nll'</span><span class="p">:</span> <span class="n">loss</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span>
-            <span class="s1">'residual_mse'</span><span class="p">:</span> <span class="p">(</span><span class="n">next_state</span> <span class="o">-</span> <span class="n">mean</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span>
+        <span class="n">loss</span> <span class="o">=</span> <span class="n">loss</span> <span class="o">+</span> <span class="mf">0.01</span> <span class="o">*</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">max_log_var</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">min_log_var</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+            <span class="n">phys_mse</span> <span class="o">=</span> <span class="p">(</span><span class="n">next_state</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">physics_fn</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">))</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+
+        <span class="k">return</span> <span class="n">loss</span><span class="p">,</span> <span class="p">{</span>
+            <span class="s1">'nll'</span><span class="p">:</span>         <span class="n">loss</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span>
+            <span class="s1">'full_mse'</span><span class="p">:</span>    <span class="p">(</span><span class="n">next_state</span> <span class="o">-</span> <span class="n">mean</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span>
+            <span class="s1">'physics_mse'</span><span class="p">:</span> <span class="n">phys_mse</span><span class="o">.</span><span class="n">item</span><span class="p">(),</span>    <span class="c1"># what the residual must improve on</span>
         <span class="p">}</span>
 </code></pre></div>
 
 <p><strong>Physics function for a generic first-order process:</strong></p>
-<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">first_order_physics</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-                        <span class="n">action</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
-                        <span class="n">tau</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">10.0</span><span class="p">,</span>
-                        <span class="n">K</span><span class="p">:</span> <span class="nb">float</span>   <span class="o">=</span> <span class="mf">0.8</span><span class="p">,</span>
-                        <span class="n">dt</span><span class="p">:</span> <span class="nb">float</span>  <span class="o">=</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_first_order_physics</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Euler discretization of first-order ODE:</span>
+<span class="sd">    Euler discretization of the first-order ODE</span>
 <span class="sd">        dx/dt = (K*u - x) / tau</span>
 <span class="sd">    =&gt;  x_{t+1} = x_t + dt/tau * (K*u_t - x_t)</span>
 
-<span class="sd">    For a multi-variable state, apply element-wise with per-variable</span>
-<span class="sd">    tau and K (pass as vectors). Assumes one actuator per state variable</span>
+<span class="sd">    tau and K may be scalars or vectors of length state_dim (per-variable</span>
+<span class="sd">    constants). Assumes one actuator per state variable</span>
 <span class="sd">    (action_dim &gt;= state_dim); otherwise write the physics per variable.</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">state</span> <span class="o">+</span> <span class="p">(</span><span class="n">dt</span> <span class="o">/</span> <span class="n">tau</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">K</span> <span class="o">*</span> <span class="n">action</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="p">:</span><span class="n">state</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]]</span> <span class="o">-</span> <span class="n">state</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">physics_fn</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">action</span><span class="p">):</span>
+        <span class="n">u</span> <span class="o">=</span> <span class="n">action</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="p">:</span><span class="n">state</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]]</span>
+        <span class="k">return</span> <span class="n">state</span> <span class="o">+</span> <span class="p">(</span><span class="n">dt</span> <span class="o">/</span> <span class="n">tau</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">K</span> <span class="o">*</span> <span class="n">u</span> <span class="o">-</span> <span class="n">state</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">physics_fn</span>
 </code></pre></div>
 
 <h3>Building a Hybrid Ensemble</h3>
-<p>The ensemble from Chapter 8 is straightforwardly extended – each model in the ensemble is a <code>HybridDynamicsNet</code> sharing the same <code>physics_fn</code>:</p>
+<p>The hybrid ensemble is a drop-in replacement for Chapter 8's <code>DynamicsEnsemble</code>: each member is a <code>HybridDynamicsNet</code> sharing the same <code>physics_fn</code>, and the uncertainty estimate, bootstrap training and rollout logic of MOPO and MOReL stay unchanged:</p>
 <div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">HybridEnsemble</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Ensemble of hybrid dynamics models sharing the same physics component.</span>
@@ -290,9 +304,10 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n_models</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">state_dim</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
                  <span class="n">physics_fn</span><span class="p">,</span> <span class="n">hidden_dim</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">128</span><span class="p">,</span>
                  <span class="n">lr</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-3</span><span class="p">,</span> <span class="n">device</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">'cpu'</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">n_models</span>  <span class="o">=</span> <span class="n">n_models</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">device</span>    <span class="o">=</span> <span class="n">device</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">models</span>    <span class="o">=</span> <span class="p">[</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">n_models</span>   <span class="o">=</span> <span class="n">n_models</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">device</span>     <span class="o">=</span> <span class="n">device</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">physics_fn</span> <span class="o">=</span> <span class="n">physics_fn</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">models</span>     <span class="o">=</span> <span class="p">[</span>
             <span class="n">HybridDynamicsNet</span><span class="p">(</span><span class="n">state_dim</span><span class="p">,</span> <span class="n">action_dim</span><span class="p">,</span> <span class="n">physics_fn</span><span class="p">,</span> <span class="n">hidden_dim</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_models</span><span class="p">)</span>
         <span class="p">]</span>
@@ -332,53 +347,141 @@
 </code></pre></div>
 
 <h3>Comparing Hybrid vs Pure Black-Box</h3>
-<p>The key diagnostic is <strong>residual magnitude</strong> on the training data. If the physics model is reasonable, residuals should be small and smooth. If residuals are large or structured (have clear patterns), the physics model is missing something important.</p>
-<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">diagnose_hybrid_model</span><span class="p">(</span><span class="n">hybrid_model</span><span class="p">,</span> <span class="n">dataset</span><span class="p">,</span> <span class="n">physics_fn</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cpu'</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Compare physics prediction vs true next_state.</span>
-<span class="sd">    Print residual statistics to assess physics model quality.</span>
-<span class="sd">    """</span>
-    <span class="n">s</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'states'</span><span class="p">][:</span><span class="mi">500</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
-    <span class="n">a</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'actions'</span><span class="p">][:</span><span class="mi">500</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
-    <span class="n">s2</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'next_states'</span><span class="p">][:</span><span class="mi">500</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+<p>The key diagnostic is <strong>residual magnitude</strong> on the training data, and it can be run before any training. If the physics model is reasonable, residuals should be small and smooth. If residuals are large or structured (have clear patterns), the physics model is missing something important. The ensemble's <code>diagnose_physics_coverage</code> method reports, for each state dimension, how much of the change the physics explains:</p>
+<div class="codehilite"><pre><span></span><code>    <span class="k">def</span><span class="w"> </span><span class="nf">diagnose_physics_coverage</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dataset</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Per state dimension, the fraction of the variance of the increment</span>
+<span class="sd">        s' - s that the physics explains (skill over persistence).</span>
+<span class="sd">        The whole dataset: logs are often ordered by regime.</span>
+<span class="sd">        """</span>
+        <span class="n">s</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+        <span class="n">a</span>  <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'actions'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+        <span class="n">s2</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s1">'next_states'</span><span class="p">])</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
 
-    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
-        <span class="n">phys_pred</span> <span class="o">=</span> <span class="n">physics_fn</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span>
-        <span class="n">res_var</span>   <span class="o">=</span> <span class="p">(</span><span class="n">s2</span> <span class="o">-</span> <span class="n">phys_pred</span><span class="p">)</span><span class="o">.</span><span class="n">var</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cpu</span><span class="p">()</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span>   <span class="c1"># what the NN must learn</span>
-        <span class="n">inc_var</span>   <span class="o">=</span> <span class="p">(</span><span class="n">s2</span> <span class="o">-</span> <span class="n">s</span><span class="p">)</span><span class="o">.</span><span class="n">var</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cpu</span><span class="p">()</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span>           <span class="c1"># what s' = s leaves unexplained</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+            <span class="n">phys</span>    <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">physics_fn</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span>
+            <span class="n">res_var</span> <span class="o">=</span> <span class="p">(</span><span class="n">s2</span> <span class="o">-</span> <span class="n">phys</span><span class="p">)</span><span class="o">.</span><span class="n">var</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cpu</span><span class="p">()</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span>   <span class="c1"># what the residual must learn</span>
+            <span class="n">inc_var</span> <span class="o">=</span> <span class="p">(</span><span class="n">s2</span> <span class="o">-</span> <span class="n">s</span><span class="p">)</span><span class="o">.</span><span class="n">var</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cpu</span><span class="p">()</span><span class="o">.</span><span class="n">numpy</span><span class="p">()</span>      <span class="c1"># what s' = s leaves unexplained</span>
 
-    <span class="c1"># Variance (not std) ratio, measured on the increment s' - s: a model that</span>
-    <span class="c1"># merely predicts "nothing changes" scores 0, not a flattering 90%.</span>
-    <span class="n">coverage</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">-</span> <span class="n">res_var</span> <span class="o">/</span> <span class="p">(</span><span class="n">inc_var</span> <span class="o">+</span> <span class="mf">1e-8</span><span class="p">)</span>
-
-    <span class="nb">print</span><span class="p">(</span><span class="s2">"Physics coverage (variance of s' - s explained):"</span><span class="p">)</span>
-    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">cov</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">coverage</span><span class="p">):</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  State dim </span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">cov</span><span class="si">:</span><span class="s2">.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">coverage</span>
+        <span class="n">coverage</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">-</span> <span class="n">res_var</span> <span class="o">/</span> <span class="p">(</span><span class="n">inc_var</span> <span class="o">+</span> <span class="mf">1e-8</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"Physics coverage (variance of s' - s explained):"</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">cov</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">coverage</span><span class="p">):</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  state dim </span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">cov</span><span class="si">:</span><span class="s2">6.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">coverage</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+            <span class="nb">print</span><span class="p">(</span><span class="s2">"  ⚠ negative score: physics predicts the increment worse than no change"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">coverage</span>
 </code></pre></div>
 
-<p>Two choices in this diagnostic matter. It uses a ratio of variances, not of standard deviations – $1 - \sigma_{res}/\sigma_{inc}$, with $\sigma_{inc}$ the standard deviation of the increment, would report 60% for a model that actually explains 84% of the variance. And it measures the increment $s' - s$ rather than $s'$ itself: for slow processes $s'$ is mostly $s$, so even the trivial model $s' = s$ would "explain" most of the variance of $s'$. Read the result as skill over persistence. It uses centered variances, so a constant bias of the physics does not count against it: that answers "how much is left for the residual", which absorbs a constant offset easily. To judge the physics on its own against persistence, compare mean squared errors instead. There is no universal threshold; what matters is which dimensions the physics leaves poorly explained, because that is where the residual network – and its extrapolation – carries the weight.</p>
+<p>Two choices in this diagnostic matter. It uses a ratio of variances, not of standard deviations – $1 - \sigma_{res}/\sigma_{inc}$, with $\sigma_{inc}$ the standard deviation of the increment, would report 60% for a model that actually explains 84% of the variance. And it measures the increment $s' - s$ rather than $s'$ itself: for slow processes $s'$ is mostly $s$, so even the trivial model $s' = s$ would "explain" most of the variance of $s'$. Read the result as skill over persistence; a negative score means the physics predicts the change worse than predicting no change at all. It uses centered variances, so a constant bias of the physics does not count against it: that answers "how much is left for the residual", which absorbs a constant offset easily. To judge the physics on its own against persistence, compare mean squared errors instead. There is no universal threshold; what matters is which dimensions the physics leaves poorly explained, because that is where the residual network – and its extrapolation – carries the weight. After training, <code>compare_to_blackbox</code> in the same class puts the hybrid ensemble's prediction error next to a pure black-box ensemble's.</p>
 <hr />
-<h2>Part III: Constraint-Based Policy (Brief)</h2>
+<h2>Part III: Constrained Policy Optimization</h2>
 <h3>Hard vs Soft Constraints</h3>
-<p>Reward penalties (Part I) are <strong>soft constraints</strong>: the policy <em>prefers</em> to avoid violations but can still choose them if the reward benefit is large enough. For safety-critical systems this may be insufficient.</p>
-<p><strong>Hard constraints</strong> guarantee $g(s, a) \leq 0$ at every step. Two common approaches in offline RL:</p>
-<p><strong>Projection.</strong> After computing the policy action $a_{raw} = \pi_\theta(s)$, project it onto the feasible set:</p>
+<p>Reward penalties (Part I) are <strong>soft constraints</strong>: the policy <em>prefers</em> to avoid violations but can still choose them if the reward benefit is large enough. Soft constraints combined with MOReL's KNOWN/UNKNOWN boundary (Chapter 8) are a reasonable starting point, but they make violations unlikely, not impossible; whether that is enough depends on what a violation costs. Two tools go further, and they constrain different things: projection enforces a limit at every step, the Lagrangian enforces a budget on expected cost.</p>
+<h3>Projection</h3>
+<p><strong>Hard constraints</strong> guarantee $g(s, a) \leq 0$ at every step. After computing the policy action $a_{raw} = \pi_\theta(s)$, project it onto the feasible set:</p>
 <p><div class="math-display">$$a_{safe} = \arg\min_{a : g(s,a) \leq 0} \| a - a_{raw} \|^2$$</div></p>
-<p>This is trivial for box constraints (clamp) and for linear constraints (quadratic programming). For complex nonlinear constraints it requires a solver at inference time.</p>
-<p><strong>Lagrangian relaxation.</strong> Augment the objective with constraint multipliers and optimize jointly:</p>
-<p><div class="math-display">$$\max_{\pi} \min_{\lambda \geq 0}\ \mathbb{E}\bigl[R(\pi)\bigr] - \lambda \cdot \mathbb{E}\bigl[g(s, \pi(s))\bigr]$$</div></p>
-<p>The multiplier $\lambda$ is updated to increase whenever the constraint is violated, making violations increasingly costly. In offline RL this is applied to the offline dataset, not through environment interaction.</p>
-<p><strong>Soft constraints via reward shaping</strong> (Part I) combined with MOReL's KNOWN/UNKNOWN boundary (Chapter 8) are a reasonable starting point, but they make violations unlikely, not impossible; whether that is enough depends on what a violation costs. The hard-constraint machinery is warranted when:
-- A constraint violation is irreversible (equipment damage, safety incident)
-- The constraint boundary is precisely known
-- Online projection is computationally feasible</p>
+<p>This is trivial for box constraints (clamp) and for linear constraints (quadratic programming). For complex nonlinear constraints it requires a solver at inference time. The guarantee is only as good as $g$: projection keeps the <em>action</em> feasible, so it suits limits stated on actions or on states that the action determines directly.</p>
+<h3>CMDP and Lagrangian Duality</h3>
+<p>Many constraints are naturally stated on expected cost rather than on every step: a budget on energy use, on the expected number of alarms, on the discounted time spent near a limit. This is a <strong>constrained MDP (CMDP)</strong>: maximize $J(\pi)$ subject to $k$ constraints $J_{C_i}(\pi) \leq d_i$, where $J_{C_i}$ is the discounted return of a cost signal $C_i \geq 0$. The Lagrangian relaxation is</p>
+<p><div class="math-display">$$L(\pi, \lambda) = J(\pi) - \sum_{i=1}^k \lambda_i \bigl(J_{C_i}(\pi) - d_i\bigr), \qquad \lambda_i \geq 0.$$</div></p>
+<p><strong>Theorem 9.2 (strong duality; Altman, 1999).</strong> For a feasible CMDP with finite state and action spaces and bounded rewards and costs, over stationary stochastic policies,</p>
+<p><div class="math-display">$$\max_{\pi:\ J_{C_i}(\pi) \leq d_i} J(\pi) = \min_{\lambda \geq 0}\; \max_\pi\; L(\pi, \lambda).$$</div></p>
+<p>The optimal multipliers satisfy complementary slackness, $\lambda_i^*\bigl(J_{C_i}(\pi^*) - d_i\bigr) = 0$: a constraint that holds with slack at the optimum has $\lambda_i^* = 0$ and does not affect the optimal policy.</p>
+<p><em>Proof sketch via linear programming over occupancy measures in Appendix 9.B.</em></p>
+<p>In practice the multiplier $\lambda_i$ is a price: it rises while its constraint is violated and falls when the policy has slack. Two cautions keep this honest. Duality guarantees the optimal <em>value</em>, not that every maximizer of $L(\cdot, \lambda^*)$ is feasible: the constrained optimum may need a stochastic policy, and a deterministic maximizer at $\lambda^*$ can land on the wrong side of the budget. And the constraint holds in expectation – a policy can meet $J_C \leq d$ on average and still cross a limit on a given day; per-step limits are projection's job. Beyond the finite case, Paternain et al. (2019) show that constrained RL keeps a zero duality gap despite not being convex in the policy, provided some policy satisfies every constraint strictly (Slater's condition), and only a small one under a rich policy parametrization, which is what justifies the primal-dual updates below for neural policies.</p>
+<h3>Primal-Dual Updates Offline</h3>
+<p>Offline, $J(\pi)$ and $J_{C_i}(\pi)$ are estimated with critics $Q_R$ and $Q_{C_i}$ learned from the logs for the current policy, averaged over dataset states. Training alternates</p>
+<p><div class="math-display">$$\theta \leftarrow \theta + \eta_\pi \nabla_\theta \hat{L} \qquad (\text{policy ascent})$$</div></p>
+<p><div class="math-display">$$\lambda_i \leftarrow \max\!\bigl(0,\; \lambda_i + \eta_\lambda \cdot (\hat{J}_{C_i} - d_i)\bigr) \qquad (\text{ascent on } \lambda_i)$$</div></p>
+<p>so $\lambda_i$ grows while the estimated cost exceeds its budget, and violating the constraint becomes more expensive.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">LagrangianPolicyOptimizer</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Constrained offline RL via primal-dual saddle-point updates.</span>
+<span class="sd">    One multiplier per cost critic, kept positive through a log parametrization.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">policy</span><span class="p">,</span> <span class="n">Q_reward</span><span class="p">,</span> <span class="n">Q_costs</span><span class="p">,</span> <span class="n">cost_thresholds</span><span class="p">,</span>
+                 <span class="n">lambda_lr</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span> <span class="n">lambda_init</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">entropy_coef</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cpu'</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_reward</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_costs</span> <span class="o">=</span> <span class="n">policy</span><span class="p">,</span> <span class="n">Q_reward</span><span class="p">,</span> <span class="n">Q_costs</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">d</span>            <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">FloatTensor</span><span class="p">(</span><span class="n">cost_thresholds</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">entropy_coef</span> <span class="o">=</span> <span class="n">entropy_coef</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">log_lam</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">Q_costs</span><span class="p">),),</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">lambda_init</span><span class="p">))))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">lam_opt</span> <span class="o">=</span> <span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">log_lam</span><span class="p">],</span> <span class="n">lr</span><span class="o">=</span><span class="n">lambda_lr</span><span class="p">)</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">lambdas</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_lam</span><span class="o">.</span><span class="n">exp</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">policy_step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">states</span><span class="p">,</span> <span class="n">pi_opt</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Primal step: maximize Q_R - Σ λ_i (Q_C_i - d_i), SAC-style entropy."""</span>
+        <span class="n">actions</span><span class="p">,</span> <span class="n">log_probs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">states</span><span class="p">)</span>
+        <span class="n">q_r</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_reward</span><span class="p">(</span><span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">)</span>                          <span class="c1"># (batch,)</span>
+        <span class="n">q_c</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">Qc</span><span class="p">(</span><span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">)</span> <span class="k">for</span> <span class="n">Qc</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_costs</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">lagrangian</span> <span class="o">=</span> <span class="n">q_r</span> <span class="o">-</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">lambdas</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span> <span class="o">*</span> <span class="p">(</span><span class="n">q_c</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span><span class="p">))</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">pi_loss</span> <span class="o">=</span> <span class="o">-</span><span class="p">(</span><span class="n">lagrangian</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">entropy_coef</span> <span class="o">*</span> <span class="n">log_probs</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+        <span class="n">pi_opt</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">();</span> <span class="n">pi_loss</span><span class="o">.</span><span class="n">backward</span><span class="p">();</span> <span class="n">pi_opt</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">dual_step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">states</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Dual step: raise λ_i while the CURRENT policy's cost exceeds d_i."""</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+            <span class="n">actions</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">states</span><span class="p">)</span>    <span class="c1"># not the logged actions</span>
+            <span class="n">q_c</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">Qc</span><span class="p">(</span><span class="n">states</span><span class="p">,</span> <span class="n">actions</span><span class="p">)</span> <span class="k">for</span> <span class="n">Qc</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">Q_costs</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">violations</span> <span class="o">=</span> <span class="n">q_c</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span>                             <span class="c1"># (k,)</span>
+        <span class="n">dual_loss</span> <span class="o">=</span> <span class="o">-</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">lambdas</span> <span class="o">*</span> <span class="n">violations</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">lam_opt</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">();</span> <span class="n">dual_loss</span><span class="o">.</span><span class="n">backward</span><span class="p">();</span> <span class="bp">self</span><span class="o">.</span><span class="n">lam_opt</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">violations</span>
+</code></pre></div>
+
+<p>The dual step must price the <em>current</em> policy, so it samples the policy's actions; evaluating $Q_C$ at the logged actions would measure the cost of the behavior policy and leave $\lambda$ blind to what the new policy does. Two things are harder offline than online. Averaging $Q_C$ over dataset states estimates cost from the states the logs visited, not from the start-state distribution, so the budget $d_i$ is effectively set on that scale. And the cost critic errs in the dangerous direction: an action outside the data support can receive an arbitrarily low $\hat Q_C$, and the policy drifts toward it just as it drifts toward overestimated rewards in Chapter 2. A cost critic needs pessimism of the opposite sign – overestimate cost off support – or a policy held on the support by the methods of Chapters 4–6.</p>
+<h3>When the Hard-Constraint Machinery Is Warranted</h3>
+<ul>
+<li>A constraint violation is irreversible (equipment damage, safety incident)</li>
+<li>Regulation requires a demonstrable guarantee, not "usually satisfied" – which projection can give for a precisely known boundary, and an expected-cost constraint cannot</li>
+<li>The constraint boundary is precisely known</li>
+<li>Online projection is computationally feasible</li>
+</ul>
 <hr />
 <h2>Part IV: When Physics Helps Most</h2>
 <p>Not every offline RL problem benefits equally from physics. The value of physical knowledge depends on three factors:</p>
 <p><strong>Data coverage.</strong> The sparser the dataset, the more physics helps. A dataset covering 20% of the operating envelope leaves 80% where only physics can guide the model.</p>
 <p><strong>Physics accuracy.</strong> A first-principles model that captures 90% of the dynamics is highly valuable. An analytical model that captures only 30% may still cause problems if its errors are systematic (i.e., confidently wrong in a predictable way). Validate the physics model on a held-out subset before trusting it.</p>
 <p><strong>Which constraints are about what.</strong> Mass and energy conservation are exact (up to measurement error), but they constrain the <em>model</em>, not the policy: no action can make mass disappear, so they belong in the structure of the dynamics model or in checks on its predictions. Hard constraints on the <em>policy</em> are operating limits – temperature bounds, equipment ratings, tank levels. Empirical correlations (viscosity–temperature–composition) are approximate; use them as soft penalties or as initial guesses for the neural residual.</p>
+<table>
+<thead>
+<tr>
+<th>Type of knowledge</th>
+<th>Reliability</th>
+<th>Recommended use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mass/energy conservation</td>
+<td>Exact</td>
+<td>Structure of the dynamics model and checks on its predictions – no policy can violate it</td>
+</tr>
+<tr>
+<td>Equipment operating limits</td>
+<td>Exact</td>
+<td>Soft penalty or projection</td>
+</tr>
+<tr>
+<td>Empirical correlations (viscosity, conversion)</td>
+<td>Approximate</td>
+<td>Soft penalty, small $\lambda$</td>
+</tr>
+<tr>
+<td>First-order time constants</td>
+<td>Moderate</td>
+<td>Hybrid model prior</td>
+</tr>
+<tr>
+<td>Unknown disturbances</td>
+<td>–</td>
+<td>Neural residual only</td>
+</tr>
+</tbody>
+</table>
 <div class="codehilite"><pre><span></span><code>                    Physics Knowledge Available
                     None         Partial       Strong
                    ┌────────────┬─────────────┬──────────────┐
@@ -389,6 +492,15 @@ Coverage  ↓        │  (Ch. 1)   │ + MOReL     │ + MOReL      │
 </code></pre></div>
 
 <p>"Hybrid + CQL" means a model-based method whose pessimism lives in the value function rather than in an uncertainty penalty, such as COMBO (<a href="https://arxiv.org/abs/2102.08363">Yu et al., 2021</a>): CQL trained on real transitions plus rollouts of the hybrid model, with Q-values pushed down on the synthetic ones. It is the natural choice when the hybrid ensemble's uncertainty cannot be trusted because its members share the physics. The bottom-left cell (dense data, no physics) is the D4RL benchmark – the standard suite of offline datasets for MuJoCo-style simulated control, where Chapters 4–8 shine. Industrial settings typically live in the top row, with sparse data, and in one of its two right-hand cells: partial or strong physics knowledge.</p>
+<hr />
+<h2>Combining the Three Approaches</h2>
+<p>The three parts of this chapter compose. A realistic physics-informed offline RL pipeline may use:</p>
+<ol>
+<li>The <strong>hybrid ensemble</strong> (Part II) in place of the black-box ensemble in MOPO or MOReL</li>
+<li><strong>Physics reward shaping</strong> (Part I) inside the synthetic rollouts</li>
+<li><strong>Projection</strong> (Part III) for per-step equipment limits, and the <strong>Lagrangian</strong> for budgets on expected cost</li>
+</ol>
+<p>Each layer targets its own failure. The hybrid model removes physically wrong extrapolation of the dynamics; reward shaping penalizes trajectories that drift toward infeasibility; projection keeps every action inside the known limits, and the Lagrangian keeps expected costs within budget. Chapter 10 puts the first two to work on an industrial process and shows where they help and where they do not.</p>
 <hr />
 <h2>Further Directions</h2>
 <p><strong>Koopman operator methods.</strong> Nonlinear dynamics become linear in a suitable latent space – the Koopman eigenspace. If this space can be learned or approximated, the dynamics model simplifies enormously: linear prediction, linear uncertainty propagation, and tractable optimal control. Active research area; not yet standardized for offline RL.</p>
@@ -402,6 +514,7 @@ Coverage  ↓        │  (Ch. 1)   │ + MOReL     │ + MOReL      │
 <tr>
 <th>Approach</th>
 <th>What changes</th>
+<th>Works with</th>
 <th>When to use</th>
 </tr>
 </thead>
@@ -409,38 +522,65 @@ Coverage  ↓        │  (Ch. 1)   │ + MOReL     │ + MOReL      │
 <tr>
 <td>Reward shaping</td>
 <td>Reward function</td>
-<td>Any algorithm; physical bounds known</td>
+<td>Any (CQL, IQL, MOPO, MOReL)</td>
+<td>Physical bounds known</td>
 </tr>
 <tr>
 <td>Hybrid dynamics</td>
 <td>Dynamics model</td>
+<td>MOPO, MOReL, COMBO</td>
 <td>Partial physics known; sparse data</td>
 </tr>
 <tr>
 <td>Projection</td>
 <td>Policy output</td>
-<td>Box/linear constraints; safety-critical</td>
+<td>Any</td>
+<td>Per-step box/linear limits; safety-critical</td>
 </tr>
 <tr>
 <td>Lagrangian</td>
-<td>Objective</td>
-<td>Complex nonlinear constraints</td>
+<td>Policy objective</td>
+<td>Actor-critic methods (CQL, SAC-style actors)</td>
+<td>Budgets on expected cost; complex constraints</td>
 </tr>
 </tbody>
 </table>
-<p>Physics-informed methods are not a replacement for offline RL algorithms – they are a layer on top. Reward shaping plugs into CQL or IQL without modifying a line of algorithm code. The hybrid model replaces the ensemble in MOPO or MOReL while keeping everything else intact. The combination of a physically grounded dynamics model with a pessimistic offline RL algorithm (MOReL + hybrid ensemble) is the natural architecture for industrial settings where data is sparse but domain knowledge is rich.</p>
+<p>Physics-informed methods are not a replacement for offline RL algorithms – they are a layer on top. Reward shaping plugs into CQL or IQL without modifying a line of algorithm code. The hybrid model replaces the ensemble in MOPO or MOReL while keeping everything else intact. The Lagrangian attaches to an actor-critic optimizer as a constraint module. The combination of a physically grounded dynamics model with a pessimistic offline RL algorithm (MOReL + hybrid ensemble) is the natural architecture for industrial settings where data is sparse but domain knowledge is rich.</p>
 <p>Chapter 10 works through an industrial case study showing how these pieces fit together in practice.</p>
 <hr />
 <h2>References</h2>
 <ul>
 <li>Yu, T., Kumar, A., Rafailov, R., Rajeswaran, A., Levine, S., &amp; Finn, C. (2021). <em>COMBO: Conservative Offline Model-Based Policy Optimization.</em> NeurIPS. <a href="https://arxiv.org/abs/2102.08363">arXiv:2102.08363</a>.</li>
+<li>Altman, E. (1999). <em>Constrained Markov Decision Processes.</em> CRC Press.</li>
+<li>Paternain, S., Chamon, L. F. O., Calvo-Fullana, M., &amp; Ribeiro, A. (2019). <em>Constrained Reinforcement Learning Has Zero Duality Gap.</em> NeurIPS. <a href="https://arxiv.org/abs/1910.13393">arXiv:1910.13393</a>.</li>
 <li>Banerjee, C., Nguyen, T., Fookes, C., &amp; Raissi, M. (2023). <em>A Survey on Physics Informed Reinforcement Learning.</em> Expert Systems with Applications. <a href="https://arxiv.org/abs/2309.01909">arXiv:2309.01909</a>.</li>
 <li>Raissi, M., Perdikaris, P., &amp; Karniadakis, G. (2019). <em>Physics-Informed Neural Networks.</em> Journal of Computational Physics. <a href="https://arxiv.org/abs/1711.10561">arXiv:1711.10561</a>.</li>
 <li>Liu, X.-Y., &amp; Wang, J.-X. (2021). <em>Physics-informed Dyna-style model-based deep reinforcement learning for dynamic control.</em> Proceedings of the Royal Society A, 477, 20210618. <a href="https://arxiv.org/abs/2108.00128">arXiv:2108.00128</a>.</li>
 <li>Lusch, B., Kutz, J.N., &amp; Brunton, S.L. (2018). <em>Deep Learning for Universal Linear Embeddings of Nonlinear Dynamics.</em> Nature Communications. <em>(Koopman)</em></li>
 <li>García, J., &amp; Fernández, F. (2015). <em>A Comprehensive Survey on Safe Reinforcement Learning.</em> JMLR. <em>(constraint methods)</em></li>
 <li>Levine, S. et al. (2020). <em>Offline Reinforcement Learning: Tutorial, Review, and Perspectives.</em> <a href="https://arxiv.org/abs/2005.01643">arXiv:2005.01643</a>.</li>
-</ul></main>
+</ul>
+<hr />
+<h2>Appendix 9.A – Proof of Theorem 9.1</h2>
+<p>Since $\hat\pi_\lambda$ is optimal in the penalized MDP, its penalized return is at least that of any other policy, $\pi^*$ included:</p>
+<p><div class="math-display">$$J(\hat\pi_\lambda) - \lambda V_+(\hat\pi_\lambda) \geq J(\pi^*) - \lambda V_+(\pi^*).$$</div></p>
+<p>The policy $\pi^*$ is feasible, so $V_+(\pi^*) = 0$, and therefore</p>
+<p><div class="math-display">$$\lambda V_+(\hat\pi_\lambda) \leq J(\hat\pi_\lambda) - J(\pi^*).$$</div></p>
+<p>The left-hand side is non-negative, so $J(\hat\pi_\lambda) \geq J(\pi^*)$. Dividing by $\lambda > 0$ and using $|J(\pi)| \leq R_{max}/(1-\gamma)$ for every policy,</p>
+<p><div class="math-display">$$V_+(\hat\pi_\lambda) \leq \frac{J(\hat\pi_\lambda) - J(\pi^*)}{\lambda} \leq \frac{2\,R_{max}}{(1-\gamma)\,\lambda}. \qquad \square$$</div></p>
+<hr />
+<h2>Appendix 9.B – Proof Sketch of Theorem 9.2 (Strong Duality)</h2>
+<p><strong>Occupancy measures.</strong> For a stationary policy $\pi$ define the normalized discounted occupancy measure</p>
+<p><div class="math-display">$$\nu^\pi(s,a) = (1-\gamma)\sum_{t=0}^\infty \gamma^t \Pr\nolimits^\pi(s_t = s,\, a_t = a),$$</div></p>
+<p>so that $J(\pi) = \langle \nu^\pi, r\rangle / (1-\gamma)$ and $J_{C_i}(\pi) = \langle \nu^\pi, C_i\rangle / (1-\gamma)$. The occupancy measures of all policies form a polytope, cut out by the Bellman flow constraints</p>
+<p><div class="math-display">$$\sum_a \nu(s,a) = (1-\gamma)\,\mu_0(s) + \gamma \sum_{s',a'} P(s \mid s',a')\,\nu(s',a') \quad \forall s, \qquad \nu \geq 0,$$</div></p>
+<p>where $\mu_0$ is the initial-state distribution. Every $\nu$ in the polytope comes from the stationary stochastic policy $\pi(a \mid s) = \nu(s,a) / \sum_{a'} \nu(s,a')$.</p>
+<p><strong>The CMDP as a linear program.</strong> Maximize $\langle \nu, r\rangle$ over the polytope subject to $\langle \nu, C_i\rangle \leq (1-\gamma)\,d_i$ for each $i$.</p>
+<p><strong>The dual.</strong> With multipliers $\lambda_i \geq 0$ for the cost constraints and $V(s)$ for the flow constraints, the dual is</p>
+<p><div class="math-display">$$\min_{V,\ \lambda \geq 0}\ (1-\gamma)\Bigl(\sum_s \mu_0(s) V(s) + \sum_i \lambda_i d_i\Bigr) \quad \text{s.t.} \quad V(s) \geq r(s,a) - \sum_i \lambda_i C_i(s,a) + \gamma \sum_{s'} P(s' \mid s,a)\,V(s') \ \ \forall s,a.$$</div></p>
+<p>The constraints are the Bellman inequalities of an ordinary MDP with reward $r - \sum_i \lambda_i C_i$, so for fixed $\lambda$ the inner minimum over $V$ is that MDP's optimal value, $\max_\pi L(\pi,\lambda)$ up to the factor $1-\gamma$.</p>
+<p><strong>Strong duality.</strong> The primal LP is feasible by assumption and bounded because rewards are bounded. By LP strong duality the primal and dual optima coincide, which is the statement of the theorem; the dual variables $\lambda_i$ are exactly the Lagrange multipliers of the cost constraints.</p>
+<p><strong>Complementary slackness.</strong> At the optimum, $\lambda_i^* \bigl(\langle \nu^*, C_i\rangle - (1-\gamma) d_i\bigr) = 0$ for every $i$: $\lambda_i^* > 0$ only when the $i$-th constraint is active, $J_{C_i}(\pi^*) = d_i$. Inactive constraints have $\lambda_i^* = 0$ and do not affect the optimal policy. Because the optimal $\nu^*$ is a vertex of the polytope cut by the cost constraints, not of the flow polytope alone, the policy it defines may have to randomize. $\square$</p></main>
 <nav class="chapter-nav">
 <a href="/offline-rl-book/en/chapter8.html" class="prev"><span class="nav-label">← Previous</span><span class="nav-title">Model-Based Offline RL (MOPO, MOReL)</span></a>
     <a href="/offline-rl-book/en/chapter10.html" class="next"><span class="nav-label">Next →</span><span class="nav-title">Industrial Applications</span></a>
