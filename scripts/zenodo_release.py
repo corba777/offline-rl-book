@@ -20,6 +20,7 @@ import datetime
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -28,7 +29,13 @@ ROOT = Path(__file__).resolve().parent.parent
 CONCEPT = "24045871"          # concept record: 10.5281/zenodo.24045871 resolves to the latest version
 
 
-def api(method, url, token, body=None, data=None, content_type="application/json"):
+class ApiError(Exception):
+    def __init__(self, method, url, code, text):
+        super().__init__(f"{method} {url} -> {code}\n{text}")
+        self.code = code
+
+
+def api(method, url, token, body=None, data=None, content_type="application/json", fatal=True):
     if body is not None:
         data = json.dumps(body).encode()
     req = urllib.request.Request(url, data=data, method=method,
@@ -38,8 +45,42 @@ def api(method, url, token, body=None, data=None, content_type="application/json
         with urllib.request.urlopen(req, timeout=300) as r:
             raw = r.read()
     except urllib.error.HTTPError as e:
-        sys.exit(f"{method} {url} -> {e.code}\n{e.read().decode(errors='replace')}")
+        err = ApiError(method, url, e.code, e.read().decode(errors='replace'))
+        if fatal:
+            sys.exit(str(err))
+        raise err
     return json.loads(raw) if raw else None
+
+
+def new_draft(base, latest_id, token):
+    """The draft of a new version. Zenodo keeps one draft per record and hands back an
+    existing one; a draft left over from a failed run can have a bucket that refuses
+    uploads, so a stale draft is deleted and a fresh one created."""
+    started = datetime.datetime.now(datetime.timezone.utc)
+    for _ in range(2):
+        nv = api("POST", f"{base}/api/deposit/depositions/{latest_id}/actions/newversion", token)
+        draft = api("GET", nv["links"]["latest_draft"], token)
+        created = datetime.datetime.fromisoformat(draft["created"].replace("Z", "+00:00"))
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=datetime.timezone.utc)
+        if started - created < datetime.timedelta(minutes=5):
+            return draft
+        print(f"deleting stale draft {draft['id']} (created {draft['created']})")
+        api("DELETE", f"{base}/api/deposit/depositions/{draft['id']}", token)
+    sys.exit("could not get a fresh draft")
+
+
+def upload(url, token, path, attempts=4):
+    for i in range(attempts):
+        try:
+            return api("PUT", url, token, data=path.read_bytes(),
+                       content_type="application/octet-stream", fatal=False)
+        except ApiError as e:
+            if e.code < 500 or i == attempts - 1:
+                sys.exit(str(e))
+            wait = 30 * 2 ** i
+            print(f"  {e.code}, retrying in {wait} s")
+            time.sleep(wait)
 
 
 def main():
@@ -59,8 +100,7 @@ def main():
     print(f"latest version: {latest['id']} ({latest.get('metadata', {}).get('version')})")
     if latest.get("metadata", {}).get("version") == args.version:
         sys.exit(f"version {args.version} is already published on Zenodo")
-    nv = api("POST", f"{base}/api/deposit/depositions/{latest['id']}/actions/newversion", token)
-    draft = api("GET", nv["links"]["latest_draft"], token)
+    draft = new_draft(base, latest["id"], token)
     dep = f"{base}/api/deposit/depositions/{draft['id']}"
     print(f"draft: {draft['id']}")
 
@@ -68,9 +108,8 @@ def main():
     for f in draft.get("files", []):
         api("DELETE", f"{dep}/files/{f['id']}", token)
     for f in args.files:
-        print(f"uploading {f.name} ({f.stat().st_size / 1e6:.1f} MB)")
-        api("PUT", f"{draft['links']['bucket']}/{f.name}", token, data=f.read_bytes(),
-            content_type="application/octet-stream")
+        print(f"uploading {f.name} ({f.stat().st_size / 1e6:.1f} MB)", flush=True)
+        upload(f"{draft['links']['bucket']}/{f.name}", token, f)
 
     meta = json.loads((ROOT / ".zenodo.json").read_text(encoding="utf-8"))
     meta.update(version=args.version, publication_date=datetime.date.today().isoformat())
