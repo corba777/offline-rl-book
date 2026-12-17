@@ -133,7 +133,7 @@ $$p_{10} = P(F_A = 1, F_B = 0), \qquad p_{01} = P(F_A = 0, F_B = 1),$$
 and two agents with the same failure rates can produce very different numbers of discordant seeds, depending on whether they tend to fail on the same seeds. Suppose agent A fails on 15% of seeds and agent B on 2%. The power of the exact two-sided test at the 5% level, from `mcnemar_power`:
 
 | How the failures relate | $p_{10}$ | $p_{01}$ | 10 seeds | 20 | 40 | 60 | 80 |
-|---|---|---|---|---|---|---|---|
+|------------|---|---|---|---|---|---|---|
 | Independent | 0.147 | 0.017 | 0.00 | 0.05 | 0.37 | 0.65 | 0.81 |
 | B fails only where A fails | 0.130 | 0 | 0.00 | 0.04 | 0.42 | 0.81 | 0.96 |
 | Never on the same seed | 0.150 | 0.020 | 0.00 | 0.05 | 0.36 | 0.63 | 0.79 |

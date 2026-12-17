@@ -352,7 +352,7 @@ print(f"Calibrated epsilon = {epsilon:.4f}")
 | Data augmentation | No | No | Yes | Yes |
 | Pessimism geometry | Soft (Q penalty) | Structural (V design) | Soft (reward penalty) | Hard (absorbing state) |
 | Can extrapolate | Limited | No | Yes (within confidence) | Yes (within known region) |
-| Theoretical guarantee | Lower bound on policy value | None formal; in-sample by design | Lower bound on $J(\pi)$ if $u$ is admissible | Suboptimality bound if the KNOWN/UNKNOWN detector is correct |
+| Theoretical guarantee | Lower bound on policy value | None formal; in-sample by design | Lower bound on $J(\pi)$ if $u$ is admissible | Suboptimality bound if the KNOWN / UNKNOWN detector is correct |
 | Key hyperparameters | $\alpha$ | $\tau, \beta$ | $\lambda, h, N$ | $\epsilon, \kappa, h, N$ |
 | Compute cost | Medium | Low | High | High |
 | Best for | Dense datasets | Stable training | Sparse, smooth dynamics | A hard boundary on where the model is trusted |
