@@ -56,7 +56,7 @@ where $\rho(\tau)$ is the probability of $\tau$ under $\pi$ and $\rho_\beta(\tau
 $$\hat{J}_{IS} = \frac{1}{n}\sum_{i=1}^n \left( \prod_{t=0}^{T_i-1} \frac{\pi(a_t^{(i)}|s_t^{(i)})}{\pi_\beta(a_t^{(i)}|s_t^{(i)})} \right) G^{(i)}$$
 
 **Pros:** Unbiased if $\pi_\beta$ has full support (every action with positive probability under $\pi$ is also taken with positive probability under $\pi_\beta$).  
-**Cons:** Variance explodes when $\pi$ and $\pi_\beta$ differ a lot – the weight product can be huge. In practice, **per-decision** IS weights each reward only by the actions taken before it: it stays unbiased and has lower variance. **Weight clipping** and self-normalized weights reduce the variance further, at the cost of bias.
+**Cons:** Variance explodes when $\pi$ and $\pi_\beta$ differ a lot – the weight product can be huge. In practice, **per-decision** IS weights each reward only by the actions taken before it: it stays unbiased and usually has lower variance – not always, since the rewards' weighted terms can be correlated in ways that make the sum vary more. **Weight clipping** and self-normalized weights reduce the variance further, at the cost of bias.
 
 ### 2. Direct Method (DM)
 

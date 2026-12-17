@@ -352,6 +352,19 @@ Body (Safe Offline RL): "**Conservative Safety Critics** (Le Cleac'h et al., 202
 
 ---
 
+## ✅ AF. Re-audit of 1.1.9 – summaries that outlived their results *(fixed)*
+
+**Was / Now (EN + RU):**
+- **Ch. 10.** The summary table said HALT with $\kappa$ from the data "pays (confirmed on fresh seeds)"; the held-out seeds repeated the pattern but did not establish a benefit – now said so. "The same at a failure line of −5 or −20": at −20 the agent without pessimism fails on two seeds, not three. "39 of 40 runs at either threshold" is now 19/20 at the 80th percentile and 20/20 at the 99th. Rollouts with the true dynamics follow the noise-free dynamics, not the stochastic kernel. The 15%/19% halt rates come from the diagnostic rollouts; the training halt rate is the HALT study's. The fallback is no longer "safe" by definition: it must be validated where it takes over, and it is kept apart from interlocks and shutdown logic. SHAP lets an auditor examine a decision, not certify it.
+- **Ch. 13.** The example metrics quoted the old $t$-interval for HybridMOReL (−5.6 [−10.2, −1.1]) and "two of twenty" failures; now the IQM −3.6 [−7.5, −3.0] and 4 of 20 seeds at the 80th percentile, as in Ch. 10.
+- **Ch. 9.** A negative explained variance means the residual varies more than the increment; whether the physics predicts worse than persistence is what the MSE skill measures.
+- **Ch. 3.** Per-decision IS usually, not always, has lower variance than trajectory IS.
+- **Ch. 12.** The variance split assumes $\mathbb{E}[R^2] < \infty$. With a bounded terminal reward the variance of the trajectory-level signal does not grow with the horizon; what shrinks is the share that belongs to the step being credited.
+- **Appendix C.** "The penalty alone decides which runs fail" softened to "the observed failures follow mainly the penalty", with the counts per threshold.
+- **Ch. 1 (RU).** «Граница на практике нежёсткая» → «на практике эта оценка обычно сильно завышена»; «советующий регулятор» → «система-советчик оператора».
+
+---
+
 ## ✅ Batch fix (review pass, 2026-06)
 
 | Item | Fix applied |
