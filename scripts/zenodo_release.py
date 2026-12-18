@@ -125,6 +125,8 @@ def main():
     p.add_argument("--version", required=True, help="e.g. 1.1.4 (no leading v)")
     p.add_argument("--concept", default=CONCEPT)
     p.add_argument("--draft", action="store_true", help="do not publish")
+    p.add_argument("--skip-if-published", action="store_true",
+                   help="exit quietly if Zenodo already has this version (for scheduled runs)")
     args = p.parse_args()
     token = os.environ.get("ZENODO_TOKEN") or sys.exit("ZENODO_TOKEN is not set")
     base = os.environ.get("ZENODO_URL", "https://zenodo.org").rstrip("/")
@@ -135,6 +137,9 @@ def main():
     latest = api("GET", f"{base}/api/records/{args.concept}/versions/latest", token)
     print(f"latest version: {latest['id']} ({latest.get('metadata', {}).get('version')})")
     if latest.get("metadata", {}).get("version") == args.version:
+        if args.skip_if_published:
+            print(f"version {args.version} is already on Zenodo; nothing to do")
+            return
         sys.exit(f"version {args.version} is already published on Zenodo")
     draft = new_draft(base, latest["id"], args.concept, token)
     dep = f"{base}/api/deposit/depositions/{draft['id']}"

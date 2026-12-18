@@ -5,10 +5,14 @@ name: Zenodo
 # GitHub integration, which archives only the source; keep that integration
 # switched off for this repository, or every release is archived twice.
 # Needs the secret ZENODO_TOKEN (scopes deposit:write and deposit:actions).
+# A daily run catches up when an upload failed: it takes the newest release and
+# does nothing if Zenodo already has that version.
 
 on:
   release:
     types: [published]
+  schedule:
+    - cron: "17 6 * * *"
   workflow_dispatch:
     inputs:
       tag:
@@ -24,12 +28,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      INPUT_TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+      - name: Choose the release
+        run: |
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ]; then
+            tag=$(gh release list -L 50 --json tagName -q '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "release: $tag"
       - name: Collect the release PDFs and the source zip
         run: |
           mkdir dist
@@ -45,4 +57,4 @@ jobs:
         env:
           ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}
         run: |
-          python3 scripts/zenodo_release.py --version "${TAG#v}" ${{ inputs.draft && '--draft' || '' }} dist/*
+          python3 scripts/zenodo_release.py --version "${TAG#v}" ${{ github.event_name == 'schedule' && '--skip-if-published' || '' }} ${{ inputs.draft && '--draft' || '' }} dist/*
