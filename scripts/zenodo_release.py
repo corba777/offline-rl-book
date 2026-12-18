@@ -52,11 +52,17 @@ def api(method, url, token, body=None, data=None, content_type="application/json
     return json.loads(raw) if raw else None
 
 
-def new_draft(base, latest_id, token):
+def new_draft(base, latest_id, concept, token):
     """The draft of a new version. Zenodo keeps one draft per record and hands back an
     existing one; a draft left over from a failed run can have a bucket that refuses
     uploads, so a stale draft is deleted and a fresh one created."""
     started = datetime.datetime.now(datetime.timezone.utc)
+    # A draft with a half-uploaded file blocks newversion itself ("Please remove all
+    # files first"), so unpublished drafts of this record are deleted up front.
+    for d in api("GET", f"{base}/api/deposit/depositions?status=draft&size=100", token) or []:
+        if str(d.get("conceptrecid")) == str(concept) and not d.get("submitted"):
+            print(f"deleting unpublished draft {d['id']} (created {d.get('created')})", flush=True)
+            api("DELETE", f"{base}/api/deposit/depositions/{d['id']}", token)
     for _ in range(2):
         nv = api("POST", f"{base}/api/deposit/depositions/{latest_id}/actions/newversion", token)
         draft = api("GET", nv["links"]["latest_draft"], token)
@@ -117,7 +123,7 @@ def main():
     print(f"latest version: {latest['id']} ({latest.get('metadata', {}).get('version')})")
     if latest.get("metadata", {}).get("version") == args.version:
         sys.exit(f"version {args.version} is already published on Zenodo")
-    draft = new_draft(base, latest["id"], token)
+    draft = new_draft(base, latest["id"], args.concept, token)
     dep = f"{base}/api/deposit/depositions/{draft['id']}"
     print(f"draft: {draft['id']}")
 
