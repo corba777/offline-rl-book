@@ -280,8 +280,9 @@ def leanpub_toc(lang="en"):
     return '<ul class="toc no-parts">\n' + "\n".join(items) + "\n</ul>\n"
 
 
-def build_pdf(out, tex_only=False, cover=False, raster_svg=False, lang="en"):
+def build_pdf(out, tex_only=False, cover=False, raster_svg=False, lang="en", book=False):
     """The preprint-style PDF; with cover=True, the cover page comes first.
+    book=True labels it as a book, like cover=True, without the cover page.
     raster_svg=True renders the diagrams as images: newer cairo versions draw the
     spaces of SVG text with empty Type 3 glyphs. Used for the Leanpub PDF built
     locally; CI keeps vector diagrams."""
@@ -312,13 +313,14 @@ def build_pdf(out, tex_only=False, cover=False, raster_svg=False, lang="en"):
     (out / "preamble.tex").write_text((HERE / "preamble.tex").read_text()
                                       .replace(LANG["en"]["title"], L["title"]))
     before_body = ["--include-before-body=title.tex"]
-    if cover:
-        # The cover marks the ebook edition (Leanpub): no "A Preprint" label, and
-        # the abstract reads as a book's "About this book".
+    if cover or book:
+        # The book editions: no "A Preprint" label, and the
+        # abstract reads as a book's "About this book".
         (out / "title.tex").write_text(title.replace("A Preprint\\quad--\\quad ", "")
                                        .replace("\\textbf{Abstract}", "\\textbf{About this book}"))
         pre = (out / "preamble.tex").read_text()
         (out / "preamble.tex").write_text(pre.replace("\\quad--\\quad A Preprint", ""))
+    if cover:
         # The 2:3 cover art, cropped to the page's aspect ratio (its background
         # bleeds sideways), placed full-bleed before the title page. It goes in as a
         # 300 dpi image: cairo's PDF output draws spaces with Type 3 fonts.
