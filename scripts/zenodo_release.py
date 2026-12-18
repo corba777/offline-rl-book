@@ -81,9 +81,22 @@ def upload_rdm(base, draft_id, token, path):
     register the key, send the content, commit."""
     files = f"{base}/api/records/{draft_id}/draft/files"
     api("POST", files, token, body=[{"key": path.name}], fatal=False)
-    api("PUT", f"{files}/{path.name}/content", token, data=path.read_bytes(),
-        content_type="application/octet-stream", fatal=False)
-    api("POST", f"{files}/{path.name}/commit", token, fatal=False)
+    try:
+        api("PUT", f"{files}/{path.name}/content", token, data=path.read_bytes(),
+            content_type="application/octet-stream", fatal=False)
+    except ApiError as e:
+        # The content may have been stored all the same (zenodo-rdm#1413): commit
+        # anyway and let the file's status decide.
+        print(f"  content upload: {e.code}; committing anyway", flush=True)
+    try:
+        api("POST", f"{files}/{path.name}/commit", token, fatal=False)
+    except ApiError as e:
+        print(f"  commit: {e.code}", flush=True)
+    entry = api("GET", f"{files}/{path.name}", token, fatal=False)
+    status, size = entry.get("status"), entry.get("size")
+    print(f"  file status: {status}, size {size}", flush=True)
+    if status != "completed" or size != path.stat().st_size:
+        raise ApiError("GET", f"{files}/{path.name}", 500, f"upload not completed: {entry}")
 
 
 def upload(base, draft, token, path, attempts=3):
