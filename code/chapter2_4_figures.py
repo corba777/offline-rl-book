@@ -131,7 +131,7 @@ def main() -> None:
                 arrowprops=dict(arrowstyle="->", color=NAIVE[-1], lw=1))
     ax.legend(frameon=False, fontsize=9, loc="upper left", bbox_to_anchor=(0.0, 0.86))
     fig.tight_layout()
-    fig.savefig(ROOT / "figures/ch2/ood_q_slice.png", facecolor="white")
+    fig.savefig(ROOT / "figures/ch2/ood_q_slice.png", facecolor="white", dpi=300)
     plt.close(fig)
 
     # ── Chapter 4: the same data, with and without the CQL penalty ───────────
@@ -142,7 +142,7 @@ def main() -> None:
     ax.plot(xs, q_true, color=INK, lw=1.6, ls="--", label="true $Q^*$")
     ax.legend(frameon=False, fontsize=9, loc="lower right")
     fig.tight_layout()
-    fig.savefig(ROOT / "figures/ch4/cql_vs_naive.png", facecolor="white")
+    fig.savefig(ROOT / "figures/ch4/cql_vs_naive.png", facecolor="white", dpi=300)
     plt.close(fig)
 
     inside = xs.abs() <= 0.5

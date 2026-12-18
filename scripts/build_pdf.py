@@ -133,6 +133,20 @@ def chapter_id(rel):
     return "ch" + stem.removeprefix("chapter") if re.fullmatch(r"chapter\d+", stem) else stem
 
 
+def flatten_png(path):
+    """Composite a PNG on white and drop its alpha channel. The PDF engine turns an
+    alpha channel into a soft mask, and print services flag soft masks as transparency
+    that may print differently from the screen."""
+    from PIL import Image
+    with Image.open(path) as im:
+        if im.mode in ("RGB", "L"):
+            return
+        im = im.convert("RGBA")
+        flat = Image.new("RGB", im.size, "white")
+        flat.paste(im, mask=im.getchannel("A"))
+    flat.save(path, dpi=(300, 300))
+
+
 def preprocess(text, figdir, anchor, epub=False, raster_svg=False, lang="en"):
     """Turn one chapter's Markdown into pandoc-friendly Markdown for LaTeX (or EPUB).
     raster_svg: diagrams as 300 dpi PNGs instead of vector PDFs (see build_pdf)."""
@@ -188,6 +202,8 @@ def preprocess(text, figdir, anchor, epub=False, raster_svg=False, lang="en"):
         else:
             dst = figdir / (src.parent.name + "_" + src.name)
             shutil.copy(src, dst)
+        if not epub and dst.suffix == ".png":
+            flatten_png(dst)
         return f"![{alt}](figures/{dst.name})" + ("" if epub else "{width=95%}")
 
     text = re.sub(r"!\[([^\]]*)\]\((\.\./figures/[^)]+)\)", figure, text)

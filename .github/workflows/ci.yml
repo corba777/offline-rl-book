@@ -67,6 +67,7 @@ jobs:
           path: ~/.cache/Tectonic
           key: tectonic-${{ hashFiles('scripts/pdf/*.tex') }}
           restore-keys: tectonic-
+      - run: pip install pillow   # flattens figure transparency for print
       - run: python3 scripts/build_pdf.py
       - uses: actions/upload-artifact@v7
         with:

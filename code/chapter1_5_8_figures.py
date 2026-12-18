@@ -35,7 +35,7 @@ def save(fig, rel):
     path = ROOT / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
-    fig.savefig(path, facecolor="white")
+    fig.savefig(path, facecolor="white", dpi=300)
     plt.close(fig)
     print("saved", rel)
 

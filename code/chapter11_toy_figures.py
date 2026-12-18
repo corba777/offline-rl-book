@@ -85,7 +85,7 @@ def plot_toy_bar(data: dict, save_path: str) -> None:
     ax.set_title('Toy Q(s₁, s₂, a): which input drives the output most?', fontsize=11, fontweight='bold')
     ax.set_ylim(0, None)
     plt.tight_layout()
-    plt.savefig(save_path, dpi=150, bbox_inches='tight')
+    plt.savefig(save_path, dpi=400, bbox_inches='tight')
     plt.close()
     print(f"  Saved: {save_path}")
 
@@ -117,7 +117,7 @@ def plot_toy_waterfall(data: dict, instance_idx: int = 0, save_path: str = None)
     ax.set_title(f'Toy instance: x = (s₁={x[0]:.2f}, s₂={x[1]:.2f}, a={x[2]:.2f})', fontsize=11, fontweight='bold')
     ax.legend(loc='upper right', fontsize=8)
     plt.tight_layout()
-    plt.savefig(save_path, dpi=150, bbox_inches='tight')
+    plt.savefig(save_path, dpi=400, bbox_inches='tight')
     plt.close()
     print(f"  Saved: {save_path}")
 
@@ -143,7 +143,7 @@ def plot_toy_beeswarm(data: dict, save_path: str) -> None:
     ax.set_title('Toy Q: SHAP per instance (color = feature value)', fontsize=11, fontweight='bold')
     plt.colorbar(sc, ax=ax, label='Feature value', shrink=0.6)
     plt.tight_layout()
-    plt.savefig(save_path, dpi=150, bbox_inches='tight')
+    plt.savefig(save_path, dpi=400, bbox_inches='tight')
     plt.close()
     print(f"  Saved: {save_path}")
 
@@ -199,7 +199,7 @@ def plot_policy_bar(data: dict, save_path: str) -> None:
     ax.set_title('Toy policy π(s₁, s₂): which state drives the action?', fontsize=11, fontweight='bold')
     ax.set_ylim(0, None)
     plt.tight_layout()
-    plt.savefig(save_path, dpi=150, bbox_inches='tight')
+    plt.savefig(save_path, dpi=400, bbox_inches='tight')
     plt.close()
     print(f"  Saved: {save_path}")
 
@@ -228,7 +228,7 @@ def plot_policy_waterfall(data: dict, instance_idx: int = 0, save_path: str = No
     ax.set_title(f'Toy policy instance: s = (s₁={s[0]:.2f}, s₂={s[1]:.2f})', fontsize=11, fontweight='bold')
     ax.legend(loc='upper right', fontsize=8)
     plt.tight_layout()
-    plt.savefig(save_path, dpi=150, bbox_inches='tight')
+    plt.savefig(save_path, dpi=400, bbox_inches='tight')
     plt.close()
     print(f"  Saved: {save_path}")
 
@@ -286,7 +286,7 @@ def plot_dynamics_bar(dynamics_data: dict, save_path: str) -> None:
     plt.suptitle('Which inputs (s₁, s₂, a) drive each predicted next-state dimension?',
                  fontsize=12, fontweight='bold', y=1.02)
     plt.tight_layout()
-    plt.savefig(save_path, dpi=150, bbox_inches='tight')
+    plt.savefig(save_path, dpi=400, bbox_inches='tight')
     plt.close()
     print(f"  Saved: {save_path}")
 
@@ -325,7 +325,7 @@ def plot_dynamics_waterfall(dynamics_data: dict, output_name: str = 'next_s1',
                  fontsize=11, fontweight='bold')
     ax.legend(loc='upper left', fontsize=8)
     plt.tight_layout()
-    plt.savefig(save_path, dpi=150, bbox_inches='tight')
+    plt.savefig(save_path, dpi=400, bbox_inches='tight')
     plt.close()
     print(f"  Saved: {save_path}")
 
