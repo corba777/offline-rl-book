@@ -41,6 +41,11 @@
 \titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.8em}{}
 \titleformat{\subsubsection}{\normalfont\normalsize\bfseries\itshape}{\thesubsubsection}{0.8em}{}
 
+% No widows or orphans: a paragraph's first or last line is never left alone at the
+% bottom or top of a page (e.g. "al., Table 1)." above a table). The report class is
+% raggedbottom, so this moves a line instead of stretching the page.
+\widowpenalty=10000
+\clubpenalty=10000
 % Keep a heading together with the start of what follows it.
 \usepackage{needspace}
 \usepackage{etoolbox}
