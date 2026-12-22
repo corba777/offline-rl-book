@@ -488,6 +488,7 @@ rights: |
         "--from", "markdown+tex_math_dollars+pipe_tables+lists_without_preceding_blankline-implicit_figures",
         "--math-method=mathml", "--toc", "--toc-depth=2", "--number-sections", "--split-level=1",
         "--syntax-highlighting=tango", "--css", str(HERE / "epub.css"), "--epub-cover-image", "cover.png",
+        "--lua-filter", str(HERE / "epub-tables.lua"),
     ], cwd=out, check=True)
     if L.get("landmarks"):
         relabel_epub(out / "offline-rl-book.epub", L["landmarks"])
