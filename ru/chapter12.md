@@ -157,6 +157,8 @@ TD3+BC приближает действия, реально наблюдавш�
 
 **LightningRL** из Agent Lightning добавляет иерархический credit assignment: return траектории распределяется по отдельным вызовам LLM, после чего применяются обычные одношаговые RL-обновления. Это удобно, когда эпизоды длинные, а каждый вызов можно обучать отдельно. Но это **мост к off-policy RL**, а не замена CQL или IQL на фиксированных логах.
 
+<!-- book-insert: ch12-solo -->
+
 ---
 
 ## Credit assignment в рассуждениях и работе с инструментами
@@ -261,6 +263,8 @@ Cached response можно переиспользовать, только есл
 Для каждой метрики указывайте, какая операция её породила. Точное воспроизведение подтверждает, что pipeline повторяет прежний запуск, но не доказывает, что новая политика чаще решает задачу. Если среда недоступна, используйте статистическую OPE или обученные оценки ценности с явными предположениями и ограничениями покрытия, а не выдавайте закэшированный transcript за новый rollout.
 
 Недавние работы подкрепляют это предупреждение измерениями. В *The Replay Gap* ([Gonuguntla, 2026](https://arxiv.org/abs/2608.08239)), workshop-исследовании на SWE-bench Verified, траектории агента разветвляют посередине и продолжают другой моделью. Смена модели переписывает от 61 до 94% последующих действий, а оценщик, склеивающий записанные ответы, ошибается во всех пяти случаях, где успех действительно изменился. Выборка мала, но направление однозначно: склеенный лог оценивает мир, в который новая политика никогда бы не попала. Конструктивная альтернатива – обученный simulator. ADWM ([Liu et al., 2026](https://arxiv.org/abs/2606.05558)) моделирует каждый transition multi-turn агента латентной диффузионной world model, обученной на логах, и на HotpotQA, ScienceWorld, ALFWorld и WebShop ранжирует политики надёжнее, чем direct method, FQE, importance sampling и doubly robust оценки. Авторы аккуратно очерчивают границы: эксперименты не покрывают политики полностью вне support, а ранговая корреляция ничего не говорит о калибровке абсолютных значений.
+
+<!-- book-insert: ch12-solo-replay -->
 
 ### Контракт оценки политики агента
 
@@ -607,5 +611,6 @@ Single-agent offline RL не решает три задачи, которые з
 - Foerster, J., Farquhar, G., Afouras, T., Nardelli, N., & Whiteson, S. (2018). *Counterfactual Multi-Agent Policy Gradients (COMA).* AAAI. [arXiv:1705.08926](https://arxiv.org/abs/1705.08926).
 - Gonuguntla, A. (2026). *The Replay Gap: Static Evaluation of Model Switching in LLM Agents Scores the Wrong World.* Efficient Reasoning Workshop, COLM. [arXiv:2608.08239](https://arxiv.org/abs/2608.08239).
 - Liu, K., Xiong, G., Zhang, W., & Tang, S. (2026). *Autoregressive Diffusion World Models for Off-Policy Evaluation of LLM Agents (ADWM).* [arXiv:2606.05558](https://arxiv.org/abs/2606.05558).
+<!-- book-insert: ch12-solo-ref -->
 - Wang, Z., Du, Y., Zhang, Y., Fang, M., & Huang, B. (2025). *MACCA: Offline Multi-agent Reinforcement Learning with Causal Credit Assignment.* TMLR. [arXiv:2312.03644](https://arxiv.org/abs/2312.03644).
 - Yao, H., Da, L., Liu, X., Fleming, C., Chen, T., & Wei, H. (2026). *LangMARL: Natural Language Multi-Agent Reinforcement Learning via Semantic Credit Assignment.* EMNLP. [ACL Anthology](https://aclanthology.org/2026.emnlp-main.1837/), [arXiv:2604.00722](https://arxiv.org/abs/2604.00722).
