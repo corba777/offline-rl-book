@@ -26,6 +26,16 @@ BASE = "/offline-rl-book"
 INSERT = re.compile(r"^<!-- book-insert: ([\w-]+) -->[ \t]*$", flags=re.M)
 FIGURE = re.compile(r"\]\(\.\./figures/([^)\s]+)\)")
 
+# Extras are not under CC BY 4.0 (see LICENSE-text): the page says which passages they are.
+ADDED = ("ADDEDPASSAGESTART", "ADDEDPASSAGEEND")
+LICENSE_URL = "https://github.com/corba777/offline-rl-book/blob/main/LICENSE-text"
+NOTE = {"en": "Added passage · © Artem Zvyagintsev, all rights reserved",
+        "ru": "Дополнение · © Artem Zvyagintsev, все права защищены"}
+FOOT = {"en": dict(public="Text: CC BY 4.0", added="Text: CC BY 4.0, except the passages marked as added: all rights reserved, free to read online",
+                   chapter="This chapter: all rights reserved, free to read online"),
+        "ru": dict(public="Текст: CC BY 4.0", added="Текст: CC BY 4.0, кроме отмеченных дополнений: все права защищены, онлайн читать бесплатно",
+                   chapter="Эта глава: все права защищены, онлайн читать бесплатно")}
+
 # Same style as en/chapter1.html (minified)
 HEAD = '''<!DOCTYPE html>
 <html lang="__LANG__">
@@ -77,6 +87,8 @@ HEAD = '''<!DOCTYPE html>
     .next{text-align:right;margin-left:auto}
     .site-footer{border-top:1px solid var(--border);padding:2rem 0;text-align:center;font-family:var(--sans);font-size:0.8rem;color:var(--text-light)}
     .site-footer a{color:var(--accent)}
+    .added{border-left:2px solid var(--border);padding-left:1.25rem;margin:1.5rem 0}
+    .added-note{font-family:var(--sans);font-size:0.72rem;color:var(--text-light);margin:0}
     @media(max-width:600px){html{font-size:16px}h1{font-size:1.6rem}pre{font-size:0.78rem;padding:1rem}}
   </style>
 </head>
@@ -99,7 +111,7 @@ __NAV__
     Offline RL: From Theory to Industrial Practice<br>
     Created and maintained by Artem Zvyagintsev ·
     <a href="https://github.com/corba777/offline-rl-book">GitHub</a><br>
-    <span style="font-size:0.75rem;margin-top:0.5rem;display:block">© 2026 Artem Zvyagintsev. Educational notes on offline deep reinforcement learning.</span>
+    <span style="font-size:0.75rem;margin-top:0.5rem;display:block">© 2026 Artem Zvyagintsev. Educational notes on offline deep reinforcement learning. <a href="__LICENSE_URL__">__LICENSE__</a>.</span>
   </div>
 </footer>
 </body>
@@ -196,8 +208,21 @@ def build_nav(prev_chapter, next_chapter):
 
 
 def insert_extras(text, folder, extras):
-    """Replace each book-insert marker with the extras' text."""
-    return INSERT.sub(lambda m: (extras / folder / "inserts" / f"{m.group(1)}.md").read_text(encoding="utf-8").strip(), text)
+    """Replace each book-insert marker with the extras' text, framed so that it can carry its own license.
+    Reference entries (list items) continue the public list and stay unframed."""
+    def sub(m):
+        new = (extras / folder / "inserts" / f"{m.group(1)}.md").read_text(encoding="utf-8").strip()
+        return new if new.startswith("- ") else f"{ADDED[0]}\n\n{new}\n\n{ADDED[1]}"
+    return INSERT.sub(sub, text)
+
+
+def frame_added(html, lang):
+    n = html.count(f"<p>{ADDED[0]}</p>")
+    html = html.replace(f"<p>{ADDED[0]}</p>", '<div class="added">')
+    html = html.replace(f"<p>{ADDED[1]}</p>", f'<p class="added-note">{NOTE[lang]}</p></div>')
+    if ADDED[0] in html or ADDED[1] in html or html.count('<div class="added">') != html.count('class="added-note"'):
+        raise SystemExit("an insert was not framed; check the marker lines")
+    return html, n
 
 
 def copy_figures(text, root, extras):
@@ -209,7 +234,7 @@ def copy_figures(text, root, extras):
             shutil.copy(extras / "figures" / rel, dst)
 
 
-def convert_file(md_path, out_path, extras=None):
+def convert_file(md_path, out_path, extras=None, extra_chapter=False):
     """Convert one .md file to .html."""
     text = md_path.read_text(encoding="utf-8")
     if INSERT.search(text):
@@ -228,7 +253,8 @@ def convert_file(md_path, out_path, extras=None):
     else:
         lang_switch_url = url_to_html(fm.get("ru_url", "/ru/chapter1/"))
         lang_switch_label = "Русский"
-    content = md_to_html(body)
+    content, n_added = frame_added(md_to_html(body), lang)
+    license_note = FOOT[lang]["chapter" if extra_chapter else "added" if n_added else "public"]
     nav = build_nav(fm.get("prev_chapter"), fm.get("next_chapter"))
     html = (
         HEAD.replace("__LANG__", lang)
@@ -237,7 +263,7 @@ def convert_file(md_path, out_path, extras=None):
         .replace("__LANG_SWITCH_URL__", (lang_switch_url or f"{BASE}/ru/"))
         .replace("__LANG_SWITCH_LABEL__", lang_switch_label)
         + content
-        + TAIL.replace("__NAV__", nav)
+        + TAIL.replace("__NAV__", nav).replace("__LICENSE_URL__", LICENSE_URL).replace("__LICENSE__", license_note)
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html, encoding="utf-8")
@@ -266,7 +292,7 @@ def main():
             convert_file(md_path, out_path, extras)
         for entry in extra_chapters:
             src = extras / folder / entry["file"]
-            convert_file(src, md_dir / src.name.replace(".md", ".html"), extras)
+            convert_file(src, md_dir / src.name.replace(".md", ".html"), extras, extra_chapter=True)
     print("Done.")
 
 

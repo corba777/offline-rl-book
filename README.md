@@ -18,7 +18,7 @@
   <a href="https://doi.org/10.5281/zenodo.24045871"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24045871.svg" alt="DOI 10.5281/zenodo.24045871" /></a>
   <a href="https://github.com/corba777/offline-rl-book/actions/workflows/ci.yml"><img src="https://github.com/corba777/offline-rl-book/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/code-MIT-3fb950?labelColor=24292f" alt="code: MIT" /></a>
-  <a href="LICENSE-text"><img src="https://img.shields.io/badge/text-CC%20BY%204.0-3fb950?labelColor=24292f" alt="text: CC BY 4.0" /></a>
+  <a href="LICENSE-text"><img src="https://img.shields.io/badge/text-CC%20BY%204.0-3fb950?labelColor=24292f" alt="text: CC BY 4.0, additions reserved" /></a>
   <img src="https://img.shields.io/badge/python-3.12%20%7C%203.13-3572A5?labelColor=24292f" alt="python 3.12 | 3.13" />
   <img src="https://img.shields.io/badge/PyTorch-CPU%20is%20enough-ee4c2c?labelColor=24292f" alt="PyTorch, CPU is enough" />
   <img src="https://img.shields.io/badge/languages-EN%20%7C%20RU-0969da?labelColor=24292f" alt="EN | RU" />
@@ -120,6 +120,7 @@ GitHub Actions runs both on every push, checks that the chapter HTML was rebuilt
 │   ├── mopo.py, morel.py, physics_informed.py
 │   ├── chapter10.py, chapter11.py, chapter11_toy_figures.py, chapter11_causal_toy.py
 │   ├── agentic_offline_rl_toy.py
+│   ├── ch13_irl_dosing.py                               # offline IRL on a synthetic plant
 │   ├── chapter1_5_8_figures.py, chapter2_4_figures.py   # figure generators
 │   ├── test_*.py                                         # unit tests
 │   └── results/                                          # saved benchmark results
@@ -184,7 +185,7 @@ python scripts/build_pdf.py --leanpub  # -> build/leanpub/: EPUB and PDF with th
                                        #    toc.html: the table of contents for the Leanpub book page
 ```
 
-The cover is [`figures/readme/cover.svg`](figures/readme/cover.svg). Neither the EPUB nor the PDF with a cover page is built by CI; both are published on [Leanpub](https://leanpub.com/offline-rl-book) with a free minimum price, so readers can get it at no cost or pay what they want to support the book. The PDF here stays free, and the text stays CC BY 4.0 in every format.
+The cover is [`figures/readme/cover.svg`](figures/readme/cover.svg). Neither the EPUB nor the PDF with a cover page is built by CI; both are published on [Leanpub](https://leanpub.com/offline-rl-book) with a free minimum price, so readers can get it at no cost or pay what they want to support the book. The PDF here stays free: it is the original edition plus corrections, all under CC BY 4.0. New chapters and additions appear on the website, free to read, and in the Leanpub edition; they are not under CC BY (see [License](#license)).
 
 ## How to cite
 
@@ -207,3 +208,4 @@ The case study of Chapter 10 is also written up as a short paper in [`paper/`](p
 
 - Code in `code/` and `scripts/`: [MIT](LICENSE).
 - Text and figures (`en/`, `ru/`, `figures/`, the tables of contents): [CC BY 4.0](LICENSE-text) – free to share and adapt with attribution.
+- Additions of the full edition (extra chapters and marked passages on the website and in the Leanpub edition, `figures/book-*/`): © Artem Zvyagintsev, all rights reserved, free to read online. See [LICENSE-text](LICENSE-text).

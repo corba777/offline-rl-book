@@ -48,6 +48,8 @@
     .next{text-align:right;margin-left:auto}
     .site-footer{border-top:1px solid var(--border);padding:2rem 0;text-align:center;font-family:var(--sans);font-size:0.8rem;color:var(--text-light)}
     .site-footer a{color:var(--accent)}
+    .added{border-left:2px solid var(--border);padding-left:1.25rem;margin:1.5rem 0}
+    .added-note{font-family:var(--sans);font-size:0.72rem;color:var(--text-light);margin:0}
     @media(max-width:600px){html{font-size:16px}h1{font-size:1.6rem}pre{font-size:0.78rem;padding:1rem}}
   </style>
 </head>
@@ -169,7 +171,9 @@
 <h3>The Multimodal Action Problem</h3>
 <p>The most important failure mode of behavioral cloning – and the key motivation for Diffusion Policy – is the <strong>multimodal action problem</strong>. In industrial processes, operators from different shifts often develop different but valid strategies for the same upset condition. In a coating line, for example, when temperature and filler drift off setpoint, one operator may respond by lowering heat (conservative, prioritizes temperature recovery); another may increase filler feed to correct the blend. Both strategies can be correct under their respective experience and constraints. What goes wrong depends on the policy class. A <strong>deterministic</strong> policy trained with squared error, like the BC regressor of Chapter 1 or the TD3+BC actor, learns the conditional mean $\mathbb{E}[a|s]$ – a small change in both heat and flow that no operator would choose. A <strong>unimodal Gaussian</strong> $\pi_\theta(a|s)$ fitted by maximum likelihood has the same mean and stretches its variance to cover both responses. Deployed by its mean, as offline RL agents usually are, it acts like the regressor; sampled, it avoids a fixed average, but when the two strategies are far apart its density is highest in the gap between them, where the logs hold almost no actions. Only a <strong>multimodal</strong> model – a mixture or a diffusion policy – can put its mass on both responses and little between them. The averaged action is not always harmful, but nothing in the data vouches for it: it may violate mass balance, worsen the deviation, or drive the process toward a constraint. The policy fails not because the data are bad, but because its class cannot represent two valid answers to the same question. With both shifts equally represented in the logs, the mean lies halfway between them:</p>
 <p><div class="math-display">$$\text{mean-action collapse: } \hat{a} = \mathbb{E}[a | s] = \frac{a_{\text{shift A}} + a_{\text{shift B}}}{2} \notin \{a_{\text{shift A}}, a_{\text{shift B}}\}$$</div></p>
+<div class="added">
 <p><img alt="Two logged operator strategies a_A and a_B: a squared-error regressor outputs their mean, a maximum-likelihood Gaussian peaks in the gap between them, a mixture or diffusion policy puts its mass on both" src="../figures/book-ch13/multimodal_actions.png" /></p>
+<p class="added-note">Added passage · © Artem Zvyagintsev, all rights reserved</p></div>
 <p>A model that averages operator strategies may produce an action no operator ever used – and for good reason. Diffusion models address this by modeling the full conditional distribution $p(a|s)$ rather than its mean.</p>
 <h3>Diffusion Policy: Architecture and Temporal Horizons</h3>
 <p><strong>Diffusion Policy</strong> (Chi et al., RSS 2023) applies the denoising diffusion framework to action generation. It is imitation learning for robot manipulation: trained on demonstrations, with no reward and no critic. At inference time, the policy starts from pure Gaussian noise in action space and iteratively denoises it conditioned on the current observation:</p>
@@ -192,6 +196,7 @@
 <p><strong>Diffusion Q-Learning (DQL)</strong> (Wang et al., ICLR 2023) uses a diffusion model as the policy class inside an actor-critic framework for offline RL. The policy is trained with the denoising loss on dataset actions, which keeps it near the behavior policy, plus a term that maximizes $Q$ of the generated action, backpropagated through the denoising chain. On D4RL, Diffusion-QL reported the best results among the methods it compared against – Gaussian-policy methods such as CQL and IQL among them – on most of the tasks it was evaluated on, not on all of them.</p>
 <p><strong>DTQL</strong> (Chen et al., NeurIPS 2024) addresses the inference cost problem: iterative denoising is too slow for fast control loops. DTQL trains a dual-policy system – a diffusion model for behavior cloning that defines a trust region, and a fast one-step policy for actual deployment. This separation decouples expressiveness from inference speed, a practically important design for industrial applications.</p>
 <p><strong>Reasoning with Latent Diffusion</strong> (Venkatraman et al., ICLR 2024) applies diffusion in the latent space of a world model rather than in action space – combining model-based planning with diffusion's multimodal expressiveness.</p>
+<div class="added">
 <p>The three diffusion methods of this chapter are often cited together, but they solve different problems and their evidence is of different kinds:</p>
 <table>
 <thead>
@@ -230,6 +235,7 @@
 </tbody>
 </table>
 <p>Only the second and third try to improve on the logged behavior, and only the third runs as fast as a Gaussian policy at deployment.</p>
+<p class="added-note">Added passage · © Artem Zvyagintsev, all rights reserved</p></div>
 <p>There is no "DiT for offline RL" result yet, and the evidence does not show either architecture dominating. Transformer backbones appear inside diffusion policies – Diffusion Policy itself offers one – and diffusion policies are a promising expressive policy class for offline RL, at a cost in inference time and tuning that Gaussian policies do not pay. Whether this combination scales the way language models do – where a single large model trained on diverse data transfers to new tasks with minimal fine-tuning – is the open empirical question that the next few years will answer.</p>
 <h3>Offline-to-Online: Bridging the Gap</h3>
 <p>A purely offline policy is static by definition. Real deployments need adaptation: the process changes, new operating modes are introduced, constraints are revised. <strong>Offline-to-online RL</strong> initializes from an offline-trained policy and continues training with limited online interaction.</p>
@@ -275,6 +281,7 @@
 <li>Optional offline-to-online fine-tuning only <strong>after</strong> a successful limited rollout, with constraints unchanged.</li>
 </ul>
 <p><strong>Stop / fallback:</strong> Automatic revert to <strong>BC/rules</strong>, <strong>baseline MPC</strong>, or <strong>manual control</strong> on alarm – not “let the RL policy ride through.”</p>
+<div class="added">
 <h3>The operator in the loop</h3>
 <p>Gate 4 asks for <strong>operator approval</strong> in one line. In practice many industrial deployments stay in this mode for months, some indefinitely: the policy recommends, a person decides. Chapter 1 left DAgger at the point where it needs a policy running on the plant under supervision. This section looks at what that supervision records and what the record is worth.</p>
 <p>Several kinds of event happen here, and the section keeps their names apart. A step is <strong>reviewed</strong> when the operator is shown the recommendation. A reviewed step either ends in <strong>acceptance</strong> – the recommendation is applied – or in a <strong>takeover</strong>: the operator puts their own action in its place. A takeover that starts when the agent was in control is an <strong>intervention onset</strong>; the operator may then keep control for many steps, and the share of steps the operator holds is the <strong>occupancy</strong>. Steps nobody reviewed carry no feedback at all.</p>
@@ -502,6 +509,7 @@
 <li>Log whether each step was reviewed, not only whether it was accepted, and treat unreviewed steps as missing feedback.</li>
 </ul>
 <p>These numbers come from one simulated process with a simulated operator who follows a fixed rule. A real operator is slower and less predictable and gets tired by the end of a shift, which makes the trust-based gate harder to assess, not easier.</p>
+<p class="added-note">Added passage · © Artem Zvyagintsev, all rights reserved</p></div>
 <hr />
 <blockquote>
 <p><strong>Example metrics from the Chapter 10 case study (illustrative only).</strong><br />
@@ -586,7 +594,7 @@ In that coating-process benchmark (ten seeds, 95% $t$-intervals), CQL reaches a 
     Offline RL: From Theory to Industrial Practice<br>
     Created and maintained by Artem Zvyagintsev ·
     <a href="https://github.com/corba777/offline-rl-book">GitHub</a><br>
-    <span style="font-size:0.75rem;margin-top:0.5rem;display:block">© 2026 Artem Zvyagintsev. Educational notes on offline deep reinforcement learning.</span>
+    <span style="font-size:0.75rem;margin-top:0.5rem;display:block">© 2026 Artem Zvyagintsev. Educational notes on offline deep reinforcement learning. <a href="https://github.com/corba777/offline-rl-book/blob/main/LICENSE-text">Text: CC BY 4.0, except the passages marked as added: all rights reserved, free to read online</a>.</span>
   </div>
 </footer>
 </body>

@@ -3,7 +3,22 @@ Copyright (c) 2026 Artem Zvyagintsev
 
 The book text and figures – the chapters in en/ and ru/, the figures in
 figures/, and the tables of contents – are licensed under the Creative Commons
-Attribution 4.0 International License (CC BY 4.0).
+Attribution 4.0 International License (CC BY 4.0), except for the additions
+described below.
+
+ADDITIONS OF THE FULL EDITION – ALL RIGHTS RESERVED
+The website and the Leanpub edition also contain material that is not in the
+Markdown files of this repository: extra chapters, and passages added to
+existing chapters. This material is NOT under CC BY 4.0. You may read it online
+free of charge and quote it as the law allows; copying, redistributing,
+translating, adapting or selling it needs the author's written permission.
+On the website the added passages are set off by a line on the left and a
+notice, the added chapters carry the notice in the footer, and their figures are
+in figures/book-*/. In the source of an HTML page the passages are the elements
+with class "added".
+The free PDF does not contain these additions and is entirely under CC BY 4.0.
+
+The rest of this file is about the CC BY 4.0 material.
 
 You are free to share and adapt this material for any purpose, including
 commercially, provided you give appropriate credit, link to the license, and

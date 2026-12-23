@@ -74,6 +74,19 @@ LANG = {
 
 
 EXTRAS = None   # the private extras repository (Path), set in main()
+# License line of the title page: the extras are not under CC BY (see LICENSE-text).
+RIGHTS_PUBLIC = {"en": "Text and figures: CC BY 4.0.", "ru": "Текст и рисунки: CC BY 4.0."}
+RIGHTS_EXTRAS = {"en": "Original text and figures: CC BY 4.0. Additions of the full edition: all rights reserved.",
+                 "ru": "Исходный текст и рисунки: CC BY 4.0. Дополнения полной версии: все права защищены."}
+
+
+def license_line(text, lang):
+    if EXTRAS is None:
+        return text
+    if RIGHTS_PUBLIC[lang] not in text:
+        sys.exit("license line not found on the title page")
+    return text.replace(RIGHTS_PUBLIC[lang], RIGHTS_EXTRAS[lang])
+
 INSERT = re.compile(r"^<!-- book-insert: ([\w-]+) -->[ \t]*$", flags=re.M)
 
 
@@ -307,7 +320,7 @@ def build_pdf(out, tex_only=False, cover=False, raster_svg=False, lang="en", boo
 
     version, commit = edition()
     date = L["date"](datetime.date.today())
-    title = (HERE / L["title_tex"]).read_text().replace("$date$", date).replace("$commit$", commit) \
+    title = license_line((HERE / L["title_tex"]).read_text(), lang).replace("$date$", date).replace("$commit$", commit) \
         .replace("$version$", version)
     (out / "title.tex").write_text(title)
     (out / "preamble.tex").write_text((HERE / "preamble.tex").read_text()
@@ -471,6 +484,7 @@ def build_epub(out, lang="en"):
     # Title page: where the free, citable version lives, as on the PDF's title page.
     rights = "\\\n  ".join(line.format(version=version, site=L["site"], doi=DOI, commit=commit)
                             for line in L["rights"])
+    rights = license_line(rights, lang)
     (out / "meta.yaml").write_text(f"""---
 title: "{L['title']}"
 subtitle: "{L['subtitle']}"

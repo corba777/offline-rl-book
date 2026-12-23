@@ -48,6 +48,8 @@
     .next{text-align:right;margin-left:auto}
     .site-footer{border-top:1px solid var(--border);padding:2rem 0;text-align:center;font-family:var(--sans);font-size:0.8rem;color:var(--text-light)}
     .site-footer a{color:var(--accent)}
+    .added{border-left:2px solid var(--border);padding-left:1.25rem;margin:1.5rem 0}
+    .added-note{font-family:var(--sans);font-size:0.72rem;color:var(--text-light);margin:0}
     @media(max-width:600px){html{font-size:16px}h1{font-size:1.6rem}pre{font-size:0.78rem;padding:1rem}}
   </style>
 </head>
@@ -264,6 +266,7 @@
 </tbody>
 </table>
 <p>Agent Lightning’s <strong>LightningRL</strong> adds hierarchical credit assignment: allocate trajectory-level return to individual LLM calls, then apply standard single-turn RL updates – a practical pattern when episodes are long but each call is trainable. Treat this as an <strong>off-policy RL bridge</strong>, not a drop-in replacement for CQL or IQL on fixed logs.</p>
+<div class="added">
 <p><strong>On-policy RL from offline trajectories.</strong> Take the episode that failed at step 8. Filtering for success discards the seven good steps as well. Now replace the tool result at step 3 with the one from step 6. You can check whether a model spots the substitution even if you can no longer run the tool.</p>
 <p>SOLO (<a href="https://arxiv.org/abs/2612.31328">Mendes et al., 2026</a>) builds self-supervised tasks this way. In the basic version it selects actions and intermediate observations independently with a fixed probability and draws replacements of the same kind from the same trace.</p>
 <p>What is <strong>on-policy</strong> here? The log is fixed. The current policy labels the actions and intermediate observations in one response. That response is a one-step rollout for the policy update (a variant of GRPO). The code that made the substitutions can score it immediately, without a judge, a simulator or access to the original policy and its reasoning traces.</p>
@@ -311,6 +314,7 @@
 <p>What if the model has already learned to work in a terminal? The authors first train Qwen-3.5-9B on terminal tasks with SOLO, then continue on WebShop (Figure 4 of the paper). With BC, shopping improves, but Terminal-Bench Lite pass@1 falls to 1.5%. For comparison, the original Qwen-3.5-9B scored 26.4%. With SOLO, WebShop reward rises and the model keeps most of what it gained on the terminal tasks. <a href="https://arxiv.org/abs/2509.04259">Shenfeld et al. (2026)</a> also found less forgetting with on-policy RL than with supervised fine-tuning.</p>
 <p>On Sokoban the authors tried three training objectives on the same Kimi K2.6 trajectories (Table 3). The policy trained to detect substitutions <strong>solved 89.3% of the one- and two-box puzzles</strong>. The policies trained to restore the order of shuffled steps and to predict the next observation solved 47.5% and 57.0%, respectively.</p>
 <p>The authors conjecture that SOLO helps the policy learn the dynamics. Transfer to new tasks supports that conjecture, but only indirectly. Suppose <code>get_order(42)</code> returns a record for order 57. The order number alone can give away the substitution. You still have no idea whether order 42 has shipped.</p>
+<p class="added-note">Added passage · © Artem Zvyagintsev, all rights reserved</p></div>
 <hr />
 <h2>Credit Assignment in Reasoning and Tool Use</h2>
 <p>Multi-turn agents combine <strong>language generation</strong> with <strong>externalized actions</strong>. Rewards often arrive only at episode end (task solved or not). Offline RL methods that maintain a <strong>value function</strong> – OREO, goal-conditioned critics, or FQE-style models – address the same problem as TD learning in control: which intermediate step contributed?</p>
@@ -414,7 +418,9 @@
 <p>For example, a recorded <code>open_pdf(page=42)</code> result cannot become the observation after <code>open_pdf(page=43)</code>. Even the same page number is insufficient if the underlying filing changed. Reusing the old observation hides the consequences of the candidate's decision and creates an invalid counterfactual.</p>
 <p>Report which operation produced each metric. Exact replay can establish that a pipeline reproduces a logged run; it cannot establish that a new policy improves task success. For unavailable environments, use supported statistical OPE or learned value estimates with their assumptions and coverage limitations, rather than treating cached transcripts as new rollouts.</p>
 <p>Recent work gives this warning a measurement. In <em>The Replay Gap</em> (<a href="https://arxiv.org/abs/2608.08239">Gonuguntla, 2026</a>), a workshop study on SWE-bench Verified, agent trajectories are forked midway and continued with a different model. The switch rewrites 61–94% of the subsequent actions, and an evaluator that stitches logged outputs together mispredicts all five cases in which success actually changed. The sample is small, yet the direction is clear: a stitched log scores a world the new policy would never visit. A learned simulator is the constructive alternative. ADWM (<a href="https://arxiv.org/abs/2606.05558">Liu et al., 2026</a>) models each transition of a multi-turn agent with a latent diffusion world model trained on logged trajectories; on HotpotQA, ScienceWorld, ALFWorld and WebShop it ranks candidate policies more reliably than the direct method, FQE, importance sampling and doubly robust estimators. The authors are careful about scope: the experiments do not cover fully out-of-support policies, and rank correlation says nothing about the calibration of absolute values.</p>
+<div class="added">
 <p>Go back to <code>open_pdf(page=43)</code>. Suppose we deliberately insert the cached response for page 42. For SOLO we know the correct label for that observation – we replaced it ourselves. What would the agent have done after reading page 43? The stitched trace cannot tell us, so we cannot use its return to score the new policy.</p>
+<p class="added-note">Added passage · © Artem Zvyagintsev, all rights reserved</p></div>
 <h3>Evaluation Contract for an Agent Policy</h3>
 <p>OPE methods tell you <em>how</em> to estimate return; they do not define <em>what counts as improvement</em>. For tool-using agents, a policy can raise task success while increasing cost, latency, redundant tool calls, or safety violations. Before comparing offline-trained candidates, write a short <strong>evaluation contract</strong> – a spec stakeholders can execute without re-debating metrics after every training run.</p>
 <p><strong>Baselines (always report against both):</strong></p>
@@ -498,6 +504,7 @@
 </tbody>
 </table>
 <p>With tolerances $\tau_{\text{cost}} = +5\%$ and $\tau_{\text{calls}} = +10\%$, the candidate <strong>passes</strong> success and safety but <strong>fails</strong> cost ($0.044 > 1.05 \times 0.041$). The contract rejects deployment until cost is brought down – even though success beat both baselines.</p>
+<div class="added">
 <p><strong>Unit of replication.</strong> An agent samples, so each held-out task is usually run several times. It is tempting to count 100 tasks with 5 rollouts each as 500 observations. They are not independent: the rollouts of one task share its difficulty, and difficulty usually differs more between tasks than luck differs between rollouts. This is the model of <a href="/offline-rl-book/en/appendix_b.html">Appendix B</a> with tasks in place of seeds. If rollout $j$ of task $i$ has outcome $Y_{ij} = \mu + t_i + e_{ij}$, the suite carries the information of</p>
 <p><div class="math-display">$$n_{\text{eff}} = \frac{n\,m}{1 + (m-1)\,\rho}, \qquad \rho = \frac{\sigma^2_{\text{task}}}{\sigma^2_{\text{task}} + \sigma^2_{\text{roll}}}$$</div></p>
 <p>independent rollouts – between 100 and 500, and close to 100 when most tasks are either almost always solved or almost always failed. In practice:</p>
@@ -508,6 +515,7 @@
 <li>Variants generated from one template are not independent either: resample templates, not variants. If the suite itself is the object of interest – a fixed benchmark rather than a sample of future tasks – the interval covers rollout noise only and says nothing about new tasks, and the report should say so.</li>
 </ul>
 <p>For a success rate near 0.7, a 95% interval from 100 tasks is up to ±9 points wide (±9 when every task is all-or-nothing); 500 independent rollouts would give ±4. Read as a 95% interval, the "71% ± 2%" in the table above needs about 2,000 tasks.</p>
+<p class="added-note">Added passage · © Artem Zvyagintsev, all rights reserved</p></div>
 <p>This contract is the agentic analogue of Chapter 13’s <strong>Industrial Deployment: Gated Readiness</strong>: offline metrics and OPE inform Gate 2; the evaluation contract is what Gate 3 (shadow) and Gate 4 (limited rollout) must verify on live tasks.</p>
 <hr />
 <h2>LLMs as Annotators, Generators, and Critics</h2>
@@ -888,7 +896,7 @@ Dataset: no multiplication support
     Offline RL: From Theory to Industrial Practice<br>
     Created and maintained by Artem Zvyagintsev ·
     <a href="https://github.com/corba777/offline-rl-book">GitHub</a><br>
-    <span style="font-size:0.75rem;margin-top:0.5rem;display:block">© 2026 Artem Zvyagintsev. Educational notes on offline deep reinforcement learning.</span>
+    <span style="font-size:0.75rem;margin-top:0.5rem;display:block">© 2026 Artem Zvyagintsev. Educational notes on offline deep reinforcement learning. <a href="https://github.com/corba777/offline-rl-book/blob/main/LICENSE-text">Text: CC BY 4.0, except the passages marked as added: all rights reserved, free to read online</a>.</span>
   </div>
 </footer>
 </body>

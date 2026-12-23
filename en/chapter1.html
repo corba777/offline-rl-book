@@ -48,6 +48,8 @@
     .next{text-align:right;margin-left:auto}
     .site-footer{border-top:1px solid var(--border);padding:2rem 0;text-align:center;font-family:var(--sans);font-size:0.8rem;color:var(--text-light)}
     .site-footer a{color:var(--accent)}
+    .added{border-left:2px solid var(--border);padding-left:1.25rem;margin:1.5rem 0}
+    .added-note{font-family:var(--sans);font-size:0.72rem;color:var(--text-light);margin:0}
     @media(max-width:600px){html{font-size:16px}h1{font-size:1.6rem}pre{font-size:0.78rem;padding:1rem}}
   </style>
 </head>
@@ -261,7 +263,9 @@ Testing:   s₁ → s₂' → s₃''  (small errors → unseen states → larger
 <p>The problem: step 3 requires <strong>querying the expert online</strong>. In industrial settings, this means asking a human operator to label states during deployment – expensive and often impractical.</p>
 <p>A less labor-intensive variant is often a better fit for a plant. In HG-DAgger (<a href="https://arxiv.org/abs/1810.02890">Kelly et al., 2019</a>) the expert does not label every state: they watch the policy run, take over when it heads somewhere they do not like, and hand control back once the process is safe again. Only the takeover segments are added to the data. This is how an advisory controller is usually commissioned anyway – the agent proposes, the operator accepts, corrects or overrides – and every correction is a label at a state the new policy actually reached. RLIF (<a href="https://arxiv.org/abs/2311.12996">Luo et al., 2024</a>) treats the takeover itself as the signal: the step before an intervention is penalized, and an off-policy RL algorithm learns from all steps, intervened or not. Either way, the log of a supervised deployment becomes a dataset, with a catch: the operator labels only where they chose to step in, and an accepted action is no evidence that it was good – perhaps nobody was looking.</p>
 <p>All of these variants still need the policy running on the plant under supervision. This is precisely why <strong>offline RL</strong> exists: we want to improve beyond BC from the logs we already have, before a new policy touches the process.</p>
+<div class="added">
 <p>Supervision itself is not free, and its log is not always informative. Chapter 13 (Gate 4) returns to it with an experiment on the coating process of Chapter 10: what an operator's takeovers can and cannot teach a policy, what supervision costs once the policy is better than the operator, and why a trust score that stops calling the operator after a quiet week let every failure of a weak policy through.</p>
+<p class="added-note">Added passage · © Artem Zvyagintsev, all rights reserved</p></div>
 <hr />
 <h2>Summary</h2>
 <table>
@@ -322,7 +326,7 @@ Testing:   s₁ → s₂' → s₃''  (small errors → unseen states → larger
     Offline RL: From Theory to Industrial Practice<br>
     Created and maintained by Artem Zvyagintsev ·
     <a href="https://github.com/corba777/offline-rl-book">GitHub</a><br>
-    <span style="font-size:0.75rem;margin-top:0.5rem;display:block">© 2026 Artem Zvyagintsev. Educational notes on offline deep reinforcement learning.</span>
+    <span style="font-size:0.75rem;margin-top:0.5rem;display:block">© 2026 Artem Zvyagintsev. Educational notes on offline deep reinforcement learning. <a href="https://github.com/corba777/offline-rl-book/blob/main/LICENSE-text">Text: CC BY 4.0, except the passages marked as added: all rights reserved, free to read online</a>.</span>
   </div>
 </footer>
 </body>
