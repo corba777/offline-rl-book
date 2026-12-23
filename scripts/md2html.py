@@ -3,10 +3,18 @@
 Convert chapter .md files to .html in the same style as existing en/chapter1.html.
 Reads YAML front matter from each .md, converts body with markdown, wraps in template.
 Requires: pip install markdown pyyaml Pygments (Pygments is needed for highlighted code blocks)
-Usage: python scripts/md2html.py
+Usage: python scripts/md2html.py [--extras DIR | --no-extras]
+
+The website carries the full text: the inserts and extra chapters of the private extras
+repository (see build_pdf.py) go into the HTML. Their Markdown stays out of this repository,
+so the free PDF, which CI builds from the Markdown, keeps the original edition plus errata.
+Without the extras (CI, a plain clone) the pages that need them are left as they are.
 """
+import argparse
+import json
 import re
 import os
+import shutil
 from pathlib import Path
 
 import yaml
@@ -14,6 +22,9 @@ import markdown
 
 # Base path for links (as in existing HTML)
 BASE = "/offline-rl-book"
+
+INSERT = re.compile(r"^<!-- book-insert: ([\w-]+) -->[ \t]*$", flags=re.M)
+FIGURE = re.compile(r"\]\(\.\./figures/([^)\s]+)\)")
 
 # Same style as en/chapter1.html (minified)
 HEAD = '''<!DOCTYPE html>
@@ -184,12 +195,31 @@ def build_nav(prev_chapter, next_chapter):
     return f"{prev_a}\n    {next_a}"
 
 
-def convert_file(md_path, out_path):
+def insert_extras(text, folder, extras):
+    """Replace each book-insert marker with the extras' text."""
+    return INSERT.sub(lambda m: (extras / folder / "inserts" / f"{m.group(1)}.md").read_text(encoding="utf-8").strip(), text)
+
+
+def copy_figures(text, root, extras):
+    """Figures of the extras are published next to the public ones."""
+    for rel in FIGURE.findall(text):
+        dst = root / "figures" / rel
+        if (extras / "figures" / rel).exists() and not (dst.exists() and dst.read_bytes() == (extras / "figures" / rel).read_bytes()):
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(extras / "figures" / rel, dst)
+
+
+def convert_file(md_path, out_path, extras=None):
     """Convert one .md file to .html."""
     text = md_path.read_text(encoding="utf-8")
+    if INSERT.search(text):
+        if extras is None:
+            print(f"  {md_path.name}: has book inserts, extras not found; HTML left as is")
+            return
+        text = insert_extras(text, out_path.parent.name, extras)
+    if extras is not None:
+        copy_figures(text, out_path.parent.parent, extras)
     fm, body = parse_front_matter(text)
-    # <!-- book-insert: NAME --> marks book-only text (see build_pdf.py); the website leaves it out.
-    body = re.sub(r"^<!-- book-insert: [\w-]+ -->[ \t]*\n?", "", body, flags=re.M)
     title = fm.get("title", "Chapter")
     lang = fm.get("lang", "en")
     if lang == "ru":
@@ -216,6 +246,15 @@ def convert_file(md_path, out_path):
 
 def main():
     root = Path(__file__).resolve().parent.parent
+    ap = argparse.ArgumentParser(description="Build the chapter HTML.")
+    ap.add_argument("--extras", help="the private extras repository (default: $OFFLINE_RL_BOOK_EXTRAS or ../offline-rl-book-private)")
+    ap.add_argument("--no-extras", action="store_true", help="act as if the extras were absent")
+    args = ap.parse_args()
+    extras = Path(args.extras or os.environ.get("OFFLINE_RL_BOOK_EXTRAS") or root.parent / "offline-rl-book-private")
+    if args.extras and not (extras / "book.json").exists():
+        ap.error(f"{extras}/book.json not found")
+    extras = extras if not args.no_extras and (extras / "book.json").exists() else None
+    extra_chapters = json.loads((extras / "book.json").read_text(encoding="utf-8"))["chapters"] if extras else []
     for folder in ["en", "ru"]:
         md_dir = root / folder
         if not md_dir.is_dir():
@@ -224,7 +263,10 @@ def main():
         for name in sorted(md_dir.glob("chapter*.md")) + sorted(md_dir.glob("appendix*.md")):
             md_path = name
             out_path = md_dir / md_path.name.replace(".md", ".html")
-            convert_file(md_path, out_path)
+            convert_file(md_path, out_path, extras)
+        for entry in extra_chapters:
+            src = extras / folder / entry["file"]
+            convert_file(src, md_dir / src.name.replace(".md", ".html"), extras)
     print("Done.")
 
 

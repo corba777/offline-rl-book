@@ -169,6 +169,7 @@
 <h3>The Multimodal Action Problem</h3>
 <p>The most important failure mode of behavioral cloning – and the key motivation for Diffusion Policy – is the <strong>multimodal action problem</strong>. In industrial processes, operators from different shifts often develop different but valid strategies for the same upset condition. In a coating line, for example, when temperature and filler drift off setpoint, one operator may respond by lowering heat (conservative, prioritizes temperature recovery); another may increase filler feed to correct the blend. Both strategies can be correct under their respective experience and constraints. What goes wrong depends on the policy class. A <strong>deterministic</strong> policy trained with squared error, like the BC regressor of Chapter 1 or the TD3+BC actor, learns the conditional mean $\mathbb{E}[a|s]$ – a small change in both heat and flow that no operator would choose. A <strong>unimodal Gaussian</strong> $\pi_\theta(a|s)$ fitted by maximum likelihood has the same mean and stretches its variance to cover both responses. Deployed by its mean, as offline RL agents usually are, it acts like the regressor; sampled, it avoids a fixed average, but when the two strategies are far apart its density is highest in the gap between them, where the logs hold almost no actions. Only a <strong>multimodal</strong> model – a mixture or a diffusion policy – can put its mass on both responses and little between them. The averaged action is not always harmful, but nothing in the data vouches for it: it may violate mass balance, worsen the deviation, or drive the process toward a constraint. The policy fails not because the data are bad, but because its class cannot represent two valid answers to the same question. With both shifts equally represented in the logs, the mean lies halfway between them:</p>
 <p><div class="math-display">$$\text{mean-action collapse: } \hat{a} = \mathbb{E}[a | s] = \frac{a_{\text{shift A}} + a_{\text{shift B}}}{2} \notin \{a_{\text{shift A}}, a_{\text{shift B}}\}$$</div></p>
+<p><img alt="Two logged operator strategies a_A and a_B: a squared-error regressor outputs their mean, a maximum-likelihood Gaussian peaks in the gap between them, a mixture or diffusion policy puts its mass on both" src="../figures/book-ch13/multimodal_actions.png" /></p>
 <p>A model that averages operator strategies may produce an action no operator ever used – and for good reason. Diffusion models address this by modeling the full conditional distribution $p(a|s)$ rather than its mean.</p>
 <h3>Diffusion Policy: Architecture and Temporal Horizons</h3>
 <p><strong>Diffusion Policy</strong> (Chi et al., RSS 2023) applies the denoising diffusion framework to action generation. It is imitation learning for robot manipulation: trained on demonstrations, with no reward and no critic. At inference time, the policy starts from pure Gaussian noise in action space and iteratively denoises it conditioned on the current observation:</p>
@@ -191,6 +192,44 @@
 <p><strong>Diffusion Q-Learning (DQL)</strong> (Wang et al., ICLR 2023) uses a diffusion model as the policy class inside an actor-critic framework for offline RL. The policy is trained with the denoising loss on dataset actions, which keeps it near the behavior policy, plus a term that maximizes $Q$ of the generated action, backpropagated through the denoising chain. On D4RL, Diffusion-QL reported the best results among the methods it compared against – Gaussian-policy methods such as CQL and IQL among them – on most of the tasks it was evaluated on, not on all of them.</p>
 <p><strong>DTQL</strong> (Chen et al., NeurIPS 2024) addresses the inference cost problem: iterative denoising is too slow for fast control loops. DTQL trains a dual-policy system – a diffusion model for behavior cloning that defines a trust region, and a fast one-step policy for actual deployment. This separation decouples expressiveness from inference speed, a practically important design for industrial applications.</p>
 <p><strong>Reasoning with Latent Diffusion</strong> (Venkatraman et al., ICLR 2024) applies diffusion in the latent space of a world model rather than in action space – combining model-based planning with diffusion's multimodal expressiveness.</p>
+<p>The three diffusion methods of this chapter are often cited together, but they solve different problems and their evidence is of different kinds:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Diffusion Policy</th>
+<th>Diffusion-QL</th>
+<th>DTQL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Learning problem</strong></td>
+<td>Imitation from demonstrations; no reward, no critic</td>
+<td>Offline RL with a learned $Q$</td>
+<td>Offline RL with a learned $Q$</td>
+</tr>
+<tr>
+<td><strong>Role of the diffusion model</strong></td>
+<td>Is the policy; samples action chunks</td>
+<td>Is the policy; trained to imitate and to maximize $Q$</td>
+<td>Models behavior and defines a trust region; the executed policy is a separate one-step generator</td>
+</tr>
+<tr>
+<td><strong>Evidence</strong></td>
+<td>12 manipulation tasks from 4 benchmarks, simulated and real robots</td>
+<td>D4RL: best of the compared methods on most, not all, tasks</td>
+<td>D4RL: best on most tasks, with faster training and inference than Diffusion-QL</td>
+</tr>
+<tr>
+<td><strong>Main limitation</strong></td>
+<td>Copies the demonstrator, good and bad; iterative denoising at every replan</td>
+<td>Gradient through the whole denoising chain: slow, and the actor queries $Q$ at its own actions</td>
+<td>Executes a distilled policy, not a diffusion model; two models to train and tune</td>
+</tr>
+</tbody>
+</table>
+<p>Only the second and third try to improve on the logged behavior, and only the third runs as fast as a Gaussian policy at deployment.</p>
 <p>There is no "DiT for offline RL" result yet, and the evidence does not show either architecture dominating. Transformer backbones appear inside diffusion policies – Diffusion Policy itself offers one – and diffusion policies are a promising expressive policy class for offline RL, at a cost in inference time and tuning that Gaussian policies do not pay. Whether this combination scales the way language models do – where a single large model trained on diverse data transfers to new tasks with minimal fine-tuning – is the open empirical question that the next few years will answer.</p>
 <h3>Offline-to-Online: Bridging the Gap</h3>
 <p>A purely offline policy is static by definition. Real deployments need adaptation: the process changes, new operating modes are introduced, constraints are revised. <strong>Offline-to-online RL</strong> initializes from an offline-trained policy and continues training with limited online interaction.</p>
@@ -236,6 +275,233 @@
 <li>Optional offline-to-online fine-tuning only <strong>after</strong> a successful limited rollout, with constraints unchanged.</li>
 </ul>
 <p><strong>Stop / fallback:</strong> Automatic revert to <strong>BC/rules</strong>, <strong>baseline MPC</strong>, or <strong>manual control</strong> on alarm – not “let the RL policy ride through.”</p>
+<h3>The operator in the loop</h3>
+<p>Gate 4 asks for <strong>operator approval</strong> in one line. In practice many industrial deployments stay in this mode for months, some indefinitely: the policy recommends, a person decides. Chapter 1 left DAgger at the point where it needs a policy running on the plant under supervision. This section looks at what that supervision records and what the record is worth.</p>
+<p>Several kinds of event happen here, and the section keeps their names apart. A step is <strong>reviewed</strong> when the operator is shown the recommendation. A reviewed step either ends in <strong>acceptance</strong> – the recommendation is applied – or in a <strong>takeover</strong>: the operator puts their own action in its place. A takeover that starts when the agent was in control is an <strong>intervention onset</strong>; the operator may then keep control for many steps, and the share of steps the operator holds is the <strong>occupancy</strong>. Steps nobody reviewed carry no feedback at all.</p>
+<p>A log of such a period holds more than the logs of Chapter 10: next to every applied action, the action the policy proposed and who decided. There are two well-known ways to learn from it. HG-DAgger (<a href="https://arxiv.org/abs/1810.02890">Kelly et al., 2019</a>) adds the takeover segments, the states where the person held control together with the person's actions, to the imitation data. RLIF (<a href="https://arxiv.org/abs/2311.12996">Luo et al., 2024</a>) does not assume the person acts optimally and uses the intervention onset itself as the signal: the agent's step just before an onset gets reward −1, every other step 0, and off-policy RL learns from all transitions.</p>
+<p>Both read an intervention as evidence about the policy. Often it is evidence about the state. An operator takes over when the process looks wrong – the level drops, the temperature drifts – and the log does not say whether that happened because of the policy or in spite of it. RLIF's analysis assumes the expert intervenes roughly when the agent's action is worse than their own by some margin. An operator who watches alarm bands is a different kind of intervener: the onset is triggered by the process state, not by comparing the proposed action with their own.</p>
+<p><strong>An experiment.</strong> The coating process of Chapter 10. The simulated operator is the logged proportional operator without its exploration noise. It takes control when a variable leaves a warning band – temperature or filler fraction more than 0.08 from its setpoint, level outside $[0.30, 0.70]$ – and hands it back only once all of them are inside a tighter band ($0.04$, $[0.42, 0.58]$). A factor widens both bands around the setpoints. The hysteresis is deliberate, since nobody gives the controls back the moment the needle crosses the line, and it means the rule is not a function of the state alone. With $I_t = 1$ when the operator holds control,</p>
+<p><div class="math-display">$$I_t = g(s_t, I_{t-1}),$$</div></p>
+<p>and a gate that decides when to ask for review adds a memory of its own. Let $z_t$ be the gate's whole internal state: for the trust score below, the trust value together with the previous recommendation, which its confidence compares with the current one. For the agent, the supervised plant is a Markov process only in the extended state $(s_t, I_{t-1}, z_t)$; an agent that sees $s_t$ alone faces a partially observed one.</p>
+<p>Two policies go under supervision: BC trained only on logs of normal operation, and the CQL agent of Chapter 10 trained on the full logs. Evaluation as in Chapter 10: ten nominal and ten disturbed starts per seed, five seeds, 95% $t$-intervals across seeds. Return on disturbed starts:</p>
+<table>
+<thead>
+<tr>
+<th>Configuration</th>
+<th>Return</th>
+<th>Occupancy</th>
+<th>Onsets per episode</th>
+<th>Mean takeover, steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Operator alone</td>
+<td>−3.47 [−3.65, −3.29]</td>
+<td>all</td>
+<td>–</td>
+<td>–</td>
+</tr>
+<tr>
+<td>BC alone</td>
+<td>−3.25 [−3.48, −3.01]</td>
+<td>–</td>
+<td>–</td>
+<td>–</td>
+</tr>
+<tr>
+<td>BC under supervision, bands ×1</td>
+<td>−3.42 [−3.61, −3.23]</td>
+<td>69%</td>
+<td>2.6</td>
+<td>53</td>
+</tr>
+<tr>
+<td>BC after one HG-DAgger round</td>
+<td>−3.39 [−3.62, −3.15]</td>
+<td>–</td>
+<td>–</td>
+<td>–</td>
+</tr>
+<tr>
+<td>CQL alone</td>
+<td>−1.55 [−1.63, −1.47]</td>
+<td>–</td>
+<td>–</td>
+<td>–</td>
+</tr>
+<tr>
+<td>CQL under supervision, bands ×1</td>
+<td>−2.68 [−2.94, −2.41]</td>
+<td>51%</td>
+<td>1.7</td>
+<td>58</td>
+</tr>
+<tr>
+<td>CQL, bands ×1.5</td>
+<td>−1.93 [−2.14, −1.72]</td>
+<td>11%</td>
+<td>0.9</td>
+<td>25</td>
+</tr>
+<tr>
+<td>CQL, bands ×2</td>
+<td>−1.77 [−1.91, −1.62]</td>
+<td>5%</td>
+<td>0.5</td>
+<td>20</td>
+</tr>
+</tbody>
+</table>
+<p>Episodes are 200 steps long. A high occupancy can come from very few interventions: with bands ×1, half the steps under the operator are one or two takeovers per episode, each about sixty steps long.</p>
+<p><strong>BC under supervision.</strong> BC was trained to imitate this operator, so when the operator takes over it does roughly what BC would have done. The bands at ×1 are narrow even for the operator's own control – it holds 57% of the steps on nominal starts as well – and every disturbed start begins with a takeover, because the start puts the level at 0.15–0.25, below the band. One HG-DAgger round adds 2,200–2,600 takeover pairs per seed, and the retrained policy does no better on return. The new labels were not useless, though: on takeover states from fresh episodes, run with the policy before the round under full review, the squared error against the operator, $\mathbb{E}\,\|\pi(s) - \pi_{\text{op}}(s)\|^2$ summed over both actions, fell from $7.5 \cdot 10^{-4}$ to $4.5 \cdot 10^{-4}$ (its square root from about 0.027 to 0.021, in units where each action ranges over $[-1, 1]$). Both policies are scored on the same states, while on the normal-operation logs it hardly moved. The round made the clone more accurate where the operator had taken over, without changing the return – apparently the clone was already close enough to the operator for the remaining difference not to matter. Whether more rounds would help depends on how far the policy strays from the operator; here it barely does.</p>
+<p><strong>CQL under supervision.</strong> CQL beats the operator by almost two units of return on disturbed starts, and supervision now costs. With bands ×1 the return drops by 1.13 [0.93, 1.32], paired by seed. On nominal starts the cost is 0.52 [0.22, 0.83]. At ×1.5 the operator holds 11% of the steps and the cost falls to 0.38 [0.21, 0.56]; at ×2 it is 5% of the steps and 0.22 [0.11, 0.32]. On nominal starts the cost at ×1.5 and ×2 cannot be told from zero. CQL alone had no bound violations; with the operator, 0.2% of the steps violate a bound, all of them held by the operator, which is the operator's own rate. A safeguard is a component of the control system with its own effect, and here that effect is negative.</p>
+<p>Now read these logs the way RLIF would. Its label goes on the agent's step before an onset, so what counts is the number of onsets, not the occupancy – and an onset at the first step has no agent step before it. With bands ×1 every disturbed episode starts with a takeover at step 0; of the 1.7 onsets per episode, 0.7 can carry a label. With bands ×1.5, 84% of disturbed episodes start with a takeover at step 0 and only 0.04 onsets per episode come after the agent has acted. Those few labels mark states the process reached, which the agent influences only in part. A policy trained to avoid them learns to avoid the states the operator dislikes, which is not the same as learning to act well in them.</p>
+<p><strong>When to ask for review.</strong> Nobody reads a recommendation every second for a whole shift, so review gets thinned out. Two illustrative gates, on a stream of ten calm episodes followed by ten disturbed ones, bands ×1.5:</p>
+<ul>
+<li><strong>Novelty gate.</strong> The step is reviewed when an ensemble of five BC models disagrees more than at its 95th percentile on the logs it was trained on, or when the operator already holds control and keeps watching anyway. The ensemble is separate from the policy and trained on bootstrap samples of logs: for CQL, the logs of normal operation, narrower than the full logs CQL learned from; for the weak policy below, its own training logs.</li>
+<li><strong>Trust score.</strong> It starts at 0.5, rises by 0.01 with every accepted step and falls by 0.02 with every takeover. While trust exceeds 0.8 and the recommendation is steady (a heuristic confidence $1/(1+|\Delta a|) > 0.7$), the recommendation is applied without review. This is an illustrative heuristic, not a recommended design.</li>
+</ul>
+<p>The <strong>unreviewed out-of-band steps</strong> are steps nobody reviewed although the process was outside the warning band, where an operator watching every step would have taken over or kept control.</p>
+<table>
+<thead>
+<tr>
+<th>CQL, disturbed phase</th>
+<th>Reviewed</th>
+<th>Takeover steps</th>
+<th>Onsets per episode</th>
+<th>Unreviewed out-of-band steps</th>
+<th>Return</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Every step</td>
+<td>100%</td>
+<td>11.3%</td>
+<td>0.80</td>
+<td>0</td>
+<td>−1.95 [−2.24, −1.67]</td>
+</tr>
+<tr>
+<td>Novelty</td>
+<td>11.2%</td>
+<td>10.7%</td>
+<td>0.76</td>
+<td>0.0%</td>
+<td>−1.94 [−2.21, −1.67]</td>
+</tr>
+<tr>
+<td>Trust score</td>
+<td>0.0%</td>
+<td>0.0%</td>
+<td>0</td>
+<td>1.3%</td>
+<td>−1.55 [−1.69, −1.40]</td>
+</tr>
+</tbody>
+</table>
+<p>In the calm phase the novelty gate reviews 1.7% of the steps and the trust score 2.9%. Paired by seed, the novelty gate's return differs from reviewing every step by +0.02 [−0.02, +0.05], and it leaves almost no out-of-band step unreviewed. Equivalence was not tested formally, and with five seeds such a test would have little power; besides, closed-loop trajectories under two gates diverge once they differ in one step, so this is agreement on this stream, not proof that the two gates take over in the same states.</p>
+<p>The trust score climbs to its cap of 1.0 during the calm episodes on every seed, and in the disturbed episodes the operator is not shown a single step. Its return is the highest in the table because this agent recovers from disturbances better than the operator, not because the gate helped: 1.3% of the steps were outside the warning band, and nobody saw them.</p>
+<p><strong>A policy that benefits from supervision.</strong> To see what the gates do when supervision matters, the same experiment was repeated with a weak policy: offline SAC with no conservatism (CQL at α = 0), trained on logs of normal operation with a third of the operators' exploration noise. On some seeds it is good everywhere; on others it fails, sometimes from calm starts too. The table gives, per gate, the median return over seeds and the number of seeds whose mean return falls below −5:</p>
+<table>
+<thead>
+<tr>
+<th>Weak policy</th>
+<th>Calm: median</th>
+<th>Calm: failing seeds</th>
+<th>Disturbed: median</th>
+<th>Disturbed: failing seeds</th>
+<th>Reviewed, disturbed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No review</td>
+<td>−1.32</td>
+<td>2 of 5</td>
+<td>−32.0</td>
+<td>3 of 5</td>
+<td>0%</td>
+</tr>
+<tr>
+<td>Every step</td>
+<td>−1.33</td>
+<td>0</td>
+<td>−1.93</td>
+<td>0</td>
+<td>100%</td>
+</tr>
+<tr>
+<td>Novelty</td>
+<td>−1.34</td>
+<td>0</td>
+<td>−1.91</td>
+<td>0</td>
+<td>9–38%</td>
+</tr>
+<tr>
+<td>Trust score</td>
+<td>−1.31</td>
+<td>2 of 5</td>
+<td>−32.0</td>
+<td>3 of 5</td>
+<td>0–9%</td>
+</tr>
+</tbody>
+</table>
+<p>The novelty gate prevents every failure that full review prevents, reviewing more steps on the seeds where the policy is worse – up to 28% in the calm phase and 38% in the disturbed one. Trust-based review prevents none of them. The trust score reaches 1.0 on every seed, including the two on which the policy fails from calm starts: the failures develop after a run of in-band steps has already raised trust, and from then on nothing is reviewed. On one seed 79% of the disturbed-phase steps were outside the warning band, unreviewed.</p>
+<p>Five seeds say little about failure probabilities. The comparison is paired – the same trained policy runs under every gate – and on disturbed starts all three seeds on which the gates disagree favour the novelty gate: an exact McNemar test gives $p = 2 \cdot (1/2)^3 = 0.25$; on calm starts, two against none, $p = 0.5$. Calm and disturbed failures cannot be pooled into ten observations: they come from the same five policies. The experiment shows the mechanism at work; it does not establish by how much the novelty gate lowers the probability of failure. Nor is the contrast with the CQL experiment a controlled one: the novelty ensembles were trained on different logs in the two experiments, so the gates are compared within each policy, and the difference between the two policies' results cannot be put down to policy quality alone.</p>
+<p>The mechanism is a feedback loop, and two things feed it. Auto-accepted steps raise trust just as reviewed ones do, so the absence of feedback counts as approval. And the trust is global: earned in the calm regime, it carries over into the disturbed one, where it was never earned. Not raising trust on unreviewed steps would remove the first and leave the second, so the experiment speaks against this particular global heuristic, not against every trust-based scheme; separating the two effects would take another experiment.</p>
+<p>What the gate does to the log is the same either way. Feedback is observed selectively: whether a step is reviewed depends on the system's own history, $P(\text{review}_t \mid h_t, z_t)$ is not a constant, and the unreviewed steps are exactly the ones the system was confident about. The gate is a deterministic function of logged variables, so the missingness may well be ignorable given them; the trouble is positivity. Where trust is at its cap and the recommendation is steady, $P(\text{review}_t = 1 \mid h_t, z_t) = 0$, and no reweighting of the reviewed steps says anything about the actions there – the same support condition that importance sampling needs in Chapter 3. In the log, three cases look alike unless they are recorded:</p>
+<table>
+<thead>
+<tr>
+<th>Reviewed</th>
+<th>Takeover</th>
+<th>What it says</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>yes</td>
+<td>yes</td>
+<td>The operator objected</td>
+</tr>
+<tr>
+<td>yes</td>
+<td>no</td>
+<td>The operator looked and saw no reason to take over – not that the action was optimal</td>
+</tr>
+<tr>
+<td>no</td>
+<td>no</td>
+<td>No feedback at all</td>
+</tr>
+</tbody>
+</table>
+<p>Only the first two carry feedback, and the second carries less. Chapter 12 meets the same problem with LLM agents: responses that look confident are reviewed less, so the reviewed sample says least about the cases that pass unchecked.</p>
+<p>The decision at each step, with what the log has to keep:</p>
+<div class="codehilite"><pre><span></span><code><span class="n">a_agent</span> <span class="o">=</span> <span class="n">policy</span><span class="p">(</span><span class="n">obs</span><span class="p">)</span>                    <span class="c1"># recommendation</span>
+<span class="n">u</span> <span class="o">=</span> <span class="n">novelty</span><span class="p">(</span><span class="n">obs</span><span class="p">)</span>                         <span class="c1"># disagreement of the separate BC ensemble</span>
+<span class="n">look</span> <span class="o">=</span> <span class="n">holding</span> <span class="ow">or</span> <span class="n">u</span> <span class="o">&gt;</span> <span class="n">eps</span>                <span class="c1"># novelty gate; reviewing every step: look = True</span>
+<span class="k">if</span> <span class="n">look</span><span class="p">:</span>                                 <span class="c1"># takeover with hysteresis</span>
+    <span class="n">holding</span> <span class="o">=</span> <span class="n">outside</span><span class="p">(</span><span class="n">obs</span><span class="p">,</span> <span class="n">WARN</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">holding</span> <span class="k">else</span> <span class="n">outside</span><span class="p">(</span><span class="n">obs</span><span class="p">,</span> <span class="n">SAFE</span><span class="p">)</span>
+<span class="n">act</span> <span class="o">=</span> <span class="n">operator_action</span><span class="p">(</span><span class="n">obs</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">look</span> <span class="ow">and</span> <span class="n">holding</span><span class="p">)</span> <span class="k">else</span> <span class="n">a_agent</span>
+<span class="n">log</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">obs</span><span class="p">,</span> <span class="n">a_agent</span><span class="p">,</span> <span class="n">act</span><span class="p">,</span> <span class="n">look</span><span class="p">,</span> <span class="n">look</span> <span class="ow">and</span> <span class="n">holding</span><span class="p">))</span>
+</code></pre></div>
+
+<p>Without <code>look</code> in the log, an accepted recommendation and one nobody saw are indistinguishable.</p>
+<p><strong>For Gate 4 this means:</strong></p>
+<ul>
+<li>Before training on an intervention log, find out what triggers interventions. If the rule watches the state (bands, alarms), onsets say little about the quality of the agent's actions, an RLIF-style penalty has few steps to attach to, and occupancy says even less.</li>
+<li>Report onsets, their durations and the share that start at the first step separately from occupancy.</li>
+<li>HG-DAgger on the takeovers of a cloned policy can improve imitation where the operator took over without changing the return. Measure both.</li>
+<li>If the policy beats the operator, supervision has a measurable price. Measure it in a simulator with paired seeds before setting the bands, and tighten them where data are thin, not everywhere.</li>
+<li>Gate review on the state (novelty, regime, alarms), not on a global trust score carried across regimes. A gate that the policy's own quiet history can switch off stops asking exactly where nothing is known about the policy.</li>
+<li>Log whether each step was reviewed, not only whether it was accepted, and treat unreviewed steps as missing feedback.</li>
+</ul>
+<p>These numbers come from one simulated process with a simulated operator who follows a fixed rule. A real operator is slower and less predictable and gets tired by the end of a shift, which makes the trust-based gate harder to assess, not easier.</p>
 <hr />
 <blockquote>
 <p><strong>Example metrics from the Chapter 10 case study (illustrative only).</strong><br />
