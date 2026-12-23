@@ -114,7 +114,7 @@ $$a_t = \pi_\theta\!\left(R_t,\, s_t,\, a_{t-1},\, \ldots,\, R_1,\, s_1,\, a_1\r
 
 Прежде чем рассматривать диффузионные модели, стоит прояснить концептуальную границу, которую практики часто размывают: разницу между **имитационным обучением (IL)** и **Offline RL**.
 
-Оба подхода обучаются по фиксированному датасету прошлого поведения без онлайн-взаимодействия. Разница в том, что содержит датасет и что оптимизирует обучающийся:
+Оба подхода отталкиваются от записанного поведения. Offline RL при обучении вообще не обращается к среде, а среди методов имитационного обучения есть и офлайновые, и интерактивные. Главная разница в том, что содержит датасет и что оптимизирует обучающийся:
 
 | | Imitation Learning | Offline RL |
 |---|---|---|
@@ -122,7 +122,8 @@ $$a_t = \pi_\theta\!\left(R_t,\, s_t,\, a_{t-1},\, \ldots,\, R_1,\, s_1,\, a_1\r
 | Сигнал награды | Не нужен – действия являются метками | Необходим – управляет оптимизацией |
 | Цель | Воспроизвести поведенческую политику | Улучшиться *сверх* поведенческой политики |
 | Типичный сбой | Накопительная ошибка (ковариатный сдвиг) | Сдвиг распределения + ошибка экстраполяции |
-| Ключевые алгоритмы | BC, DAgger, GAIL | CQL, IQL, MOPO, MOReL |
+| Офлайн-алгоритмы | BC, ValueDICE, IQ-Learn | CQL, IQL, MOPO, MOReL |
+| Нужно взаимодействие | DAgger (метки эксперта в состояниях обучаемой политики), GAIL (прогоны политики в среде) | – |
 
 Поведенческое клонирование (глава 1) – простейший IL-алгоритм: дано $(s, a^*)$ от эксперта, обучить политику предсказывать $a^*$ по $s$ через обучение с учителем. Награда не нужна. Ценой является накопительная ошибка: во время работы политика посещает состояния, чуть отличающиеся от обучающего распределения, делает чуть худшие предсказания, и ошибки накапливаются.
 
@@ -293,6 +294,12 @@ Offline RL – не решённая задача. Алгоритмы этой �
 - Hein, D., Depeweg, S., Tokic, M., Udluft, S., Hentschel, A., Runkler, T. A., et al. (2017). *A Benchmark Environment Motivated by Industrial Control Problems (Industrial Benchmark).* IEEE SSCI. [arXiv:1709.09480](https://arxiv.org/abs/1709.09480).
 - Qin, R.-J., Zhang, X., Gao, S., Chen, X.-H., Li, Z., Zhang, W., & Yu, Y. (2022). *NeoRL: A Near Real-World Benchmark for Offline Reinforcement Learning.* NeurIPS Datasets and Benchmarks. [arXiv:2102.00714](https://arxiv.org/abs/2102.00714).
 - Liu, Z., Guo, Z., Lin, H., Yao, Y., Zhu, J., Cen, Z., et al. (2024). *Datasets and Benchmarks for Offline Safe Reinforcement Learning (DSRL).* Journal of Data-centric Machine Learning Research. [arXiv:2306.09303](https://arxiv.org/abs/2306.09303).
+
+**Imitation Learning**
+
+- Ho, J., & Ermon, S. (2016). *Generative Adversarial Imitation Learning.* NeurIPS. [arXiv:1606.03476](https://arxiv.org/abs/1606.03476). *(GAIL)*
+- Kostrikov, I., Nachum, O., & Tompson, J. (2020). *Imitation Learning via Off-Policy Distribution Matching.* ICLR. [arXiv:1912.05032](https://arxiv.org/abs/1912.05032). *(ValueDICE)*
+- Garg, D., Chakraborty, S., Cundy, C., Song, J., Geist, M., & Ermon, S. (2021). *IQ-Learn: Inverse soft-Q Learning for Imitation.* NeurIPS. [arXiv:2106.12142](https://arxiv.org/abs/2106.12142).
 
 **Decision Transformer и последовательные модели**
 

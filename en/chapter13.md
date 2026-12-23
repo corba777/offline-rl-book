@@ -114,7 +114,7 @@ The limitation of sequence models is the same as BC's: they do not extrapolate b
 
 Before examining diffusion models, it is worth clarifying a conceptual boundary that practitioners frequently blur: the difference between **imitation learning (IL)** and **offline RL**.
 
-Both learn from a fixed dataset of past behavior without online interaction. The difference is in what the dataset contains and what the learner optimizes:
+Both start from recorded behavior. Offline RL never touches the environment during training; imitation learning has offline methods and interactive ones. The main difference is in what the dataset contains and what the learner optimizes:
 
 | | Imitation Learning | Offline RL |
 |---|---|---|
@@ -122,7 +122,8 @@ Both learn from a fixed dataset of past behavior without online interaction. The
 | Reward signal | Not needed – actions are the label | Required – drives optimization |
 | Goal | Reproduce the behavior policy | Improve *beyond* the behavior policy |
 | Failure mode | Compounding error (covariate shift) | Distribution shift + extrapolation error |
-| Key algorithms | Behavioral Cloning, DAgger, GAIL | CQL, IQL, MOPO, MOReL |
+| Offline algorithms | Behavioral Cloning, ValueDICE, IQ-Learn | CQL, IQL, MOPO, MOReL |
+| Need interaction | DAgger (expert labels on the learner's states), GAIL (policy rollouts) | – |
 
 Behavioral cloning (Chapter 1) is the simplest IL algorithm: given expert state-action pairs $(s, a^*)$, train a policy to predict $a^*$ from $s$ by supervised learning. No reward is needed. The cost is compounding error: at test time, the policy visits states slightly different from the training distribution, makes slightly worse predictions, and the errors accumulate over time.
 
@@ -293,6 +294,12 @@ The field will continue to develop – diffusion transformers will scale, offlin
 - Hein, D., Depeweg, S., Tokic, M., Udluft, S., Hentschel, A., Runkler, T. A., et al. (2017). *A Benchmark Environment Motivated by Industrial Control Problems (Industrial Benchmark).* IEEE SSCI. [arXiv:1709.09480](https://arxiv.org/abs/1709.09480).
 - Qin, R.-J., Zhang, X., Gao, S., Chen, X.-H., Li, Z., Zhang, W., & Yu, Y. (2022). *NeoRL: A Near Real-World Benchmark for Offline Reinforcement Learning.* NeurIPS Datasets and Benchmarks. [arXiv:2102.00714](https://arxiv.org/abs/2102.00714).
 - Liu, Z., Guo, Z., Lin, H., Yao, Y., Zhu, J., Cen, Z., et al. (2024). *Datasets and Benchmarks for Offline Safe Reinforcement Learning (DSRL).* Journal of Data-centric Machine Learning Research. [arXiv:2306.09303](https://arxiv.org/abs/2306.09303).
+
+**Imitation Learning**
+
+- Ho, J., & Ermon, S. (2016). *Generative Adversarial Imitation Learning.* NeurIPS. [arXiv:1606.03476](https://arxiv.org/abs/1606.03476). *(GAIL)*
+- Kostrikov, I., Nachum, O., & Tompson, J. (2020). *Imitation Learning via Off-Policy Distribution Matching.* ICLR. [arXiv:1912.05032](https://arxiv.org/abs/1912.05032). *(ValueDICE)*
+- Garg, D., Chakraborty, S., Cundy, C., Song, J., Geist, M., & Ermon, S. (2021). *IQ-Learn: Inverse soft-Q Learning for Imitation.* NeurIPS. [arXiv:2106.12142](https://arxiv.org/abs/2106.12142).
 
 **Decision Transformers and Sequence Models**
 

@@ -117,7 +117,7 @@
 <p>The limitation of sequence models is the same as BC's: they do not extrapolate beyond the return distribution in the training data. If the training dataset has maximum return $R_{max}$, conditioning on $R > R_{max}$ produces distribution-shifted inputs that the model was never trained on. Several papers (including <strong>QDT</strong> – Yamagata et al., 2023) address this by combining sequence modeling with Q-value guidance. In stochastic environments there is a further problem: a high logged return may reflect luck rather than good actions (Chapter 7).</p>
 <h3>Imitation Learning vs. Offline RL: A Necessary Distinction</h3>
 <p>Before examining diffusion models, it is worth clarifying a conceptual boundary that practitioners frequently blur: the difference between <strong>imitation learning (IL)</strong> and <strong>offline RL</strong>.</p>
-<p>Both learn from a fixed dataset of past behavior without online interaction. The difference is in what the dataset contains and what the learner optimizes:</p>
+<p>Both start from recorded behavior. Offline RL never touches the environment during training; imitation learning has offline methods and interactive ones. The main difference is in what the dataset contains and what the learner optimizes:</p>
 <table>
 <thead>
 <tr>
@@ -148,9 +148,14 @@
 <td>Distribution shift + extrapolation error</td>
 </tr>
 <tr>
-<td>Key algorithms</td>
-<td>Behavioral Cloning, DAgger, GAIL</td>
+<td>Offline algorithms</td>
+<td>Behavioral Cloning, ValueDICE, IQ-Learn</td>
 <td>CQL, IQL, MOPO, MOReL</td>
+</tr>
+<tr>
+<td>Need interaction</td>
+<td>DAgger (expert labels on the learner's states), GAIL (policy rollouts)</td>
+<td>–</td>
 </tr>
 </tbody>
 </table>
@@ -252,6 +257,12 @@ In that coating-process benchmark (ten seeds, 95% $t$-intervals), CQL reaches a 
 <li>Hein, D., Depeweg, S., Tokic, M., Udluft, S., Hentschel, A., Runkler, T. A., et al. (2017). <em>A Benchmark Environment Motivated by Industrial Control Problems (Industrial Benchmark).</em> IEEE SSCI. <a href="https://arxiv.org/abs/1709.09480">arXiv:1709.09480</a>.</li>
 <li>Qin, R.-J., Zhang, X., Gao, S., Chen, X.-H., Li, Z., Zhang, W., &amp; Yu, Y. (2022). <em>NeoRL: A Near Real-World Benchmark for Offline Reinforcement Learning.</em> NeurIPS Datasets and Benchmarks. <a href="https://arxiv.org/abs/2102.00714">arXiv:2102.00714</a>.</li>
 <li>Liu, Z., Guo, Z., Lin, H., Yao, Y., Zhu, J., Cen, Z., et al. (2024). <em>Datasets and Benchmarks for Offline Safe Reinforcement Learning (DSRL).</em> Journal of Data-centric Machine Learning Research. <a href="https://arxiv.org/abs/2306.09303">arXiv:2306.09303</a>.</li>
+</ul>
+<p><strong>Imitation Learning</strong></p>
+<ul>
+<li>Ho, J., &amp; Ermon, S. (2016). <em>Generative Adversarial Imitation Learning.</em> NeurIPS. <a href="https://arxiv.org/abs/1606.03476">arXiv:1606.03476</a>. <em>(GAIL)</em></li>
+<li>Kostrikov, I., Nachum, O., &amp; Tompson, J. (2020). <em>Imitation Learning via Off-Policy Distribution Matching.</em> ICLR. <a href="https://arxiv.org/abs/1912.05032">arXiv:1912.05032</a>. <em>(ValueDICE)</em></li>
+<li>Garg, D., Chakraborty, S., Cundy, C., Song, J., Geist, M., &amp; Ermon, S. (2021). <em>IQ-Learn: Inverse soft-Q Learning for Imitation.</em> NeurIPS. <a href="https://arxiv.org/abs/2106.12142">arXiv:2106.12142</a>.</li>
 </ul>
 <p><strong>Decision Transformers and Sequence Models</strong></p>
 <ul>

@@ -117,7 +117,7 @@
 <p>Ограничение последовательных моделей то же, что у BC: они не экстраполируют за пределы распределения доходов в обучающих данных. Если обучающий датасет имеет максимальный доход $R_{max}$, обуславливание на $R > R_{max}$ создаёт входы со сдвигом распределения, на которых модель никогда не обучалась. В стохастических средах есть и ещё одна проблема: высокий return в логах может объясняться удачей, а не хорошими действиями (глава 7).</p>
 <h3>Imitation Learning и Offline RL: необходимое разграничение</h3>
 <p>Прежде чем рассматривать диффузионные модели, стоит прояснить концептуальную границу, которую практики часто размывают: разницу между <strong>имитационным обучением (IL)</strong> и <strong>Offline RL</strong>.</p>
-<p>Оба подхода обучаются по фиксированному датасету прошлого поведения без онлайн-взаимодействия. Разница в том, что содержит датасет и что оптимизирует обучающийся:</p>
+<p>Оба подхода отталкиваются от записанного поведения. Offline RL при обучении вообще не обращается к среде, а среди методов имитационного обучения есть и офлайновые, и интерактивные. Главная разница в том, что содержит датасет и что оптимизирует обучающийся:</p>
 <table>
 <thead>
 <tr>
@@ -148,9 +148,14 @@
 <td>Сдвиг распределения + ошибка экстраполяции</td>
 </tr>
 <tr>
-<td>Ключевые алгоритмы</td>
-<td>BC, DAgger, GAIL</td>
+<td>Офлайн-алгоритмы</td>
+<td>BC, ValueDICE, IQ-Learn</td>
 <td>CQL, IQL, MOPO, MOReL</td>
+</tr>
+<tr>
+<td>Нужно взаимодействие</td>
+<td>DAgger (метки эксперта в состояниях обучаемой политики), GAIL (прогоны политики в среде)</td>
+<td>–</td>
 </tr>
 </tbody>
 </table>
@@ -252,6 +257,12 @@
 <li>Hein, D., Depeweg, S., Tokic, M., Udluft, S., Hentschel, A., Runkler, T. A., et al. (2017). <em>A Benchmark Environment Motivated by Industrial Control Problems (Industrial Benchmark).</em> IEEE SSCI. <a href="https://arxiv.org/abs/1709.09480">arXiv:1709.09480</a>.</li>
 <li>Qin, R.-J., Zhang, X., Gao, S., Chen, X.-H., Li, Z., Zhang, W., &amp; Yu, Y. (2022). <em>NeoRL: A Near Real-World Benchmark for Offline Reinforcement Learning.</em> NeurIPS Datasets and Benchmarks. <a href="https://arxiv.org/abs/2102.00714">arXiv:2102.00714</a>.</li>
 <li>Liu, Z., Guo, Z., Lin, H., Yao, Y., Zhu, J., Cen, Z., et al. (2024). <em>Datasets and Benchmarks for Offline Safe Reinforcement Learning (DSRL).</em> Journal of Data-centric Machine Learning Research. <a href="https://arxiv.org/abs/2306.09303">arXiv:2306.09303</a>.</li>
+</ul>
+<p><strong>Imitation Learning</strong></p>
+<ul>
+<li>Ho, J., &amp; Ermon, S. (2016). <em>Generative Adversarial Imitation Learning.</em> NeurIPS. <a href="https://arxiv.org/abs/1606.03476">arXiv:1606.03476</a>. <em>(GAIL)</em></li>
+<li>Kostrikov, I., Nachum, O., &amp; Tompson, J. (2020). <em>Imitation Learning via Off-Policy Distribution Matching.</em> ICLR. <a href="https://arxiv.org/abs/1912.05032">arXiv:1912.05032</a>. <em>(ValueDICE)</em></li>
+<li>Garg, D., Chakraborty, S., Cundy, C., Song, J., Geist, M., &amp; Ermon, S. (2021). <em>IQ-Learn: Inverse soft-Q Learning for Imitation.</em> NeurIPS. <a href="https://arxiv.org/abs/2106.12142">arXiv:2106.12142</a>.</li>
 </ul>
 <p><strong>Decision Transformer и последовательные модели</strong></p>
 <ul>
