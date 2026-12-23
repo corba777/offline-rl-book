@@ -268,6 +268,12 @@
     "min": -0.08172800070757372,
     "above_09": 0.35
    },
+   "two plants, weighted ridge 1e-09 (weaker than the grid)": {
+    "median": 0.4227622634687551,
+    "p10": -0.5995868058138032,
+    "min": -0.8805790886536438,
+    "above_09": 0.145
+   },
    "three features": {
     "median": 0.9754888990468168,
     "p10": 0.42238181063772307,
@@ -377,6 +383,12 @@
     "p10": 0.03287415369245455,
     "min": -0.008096886953376391,
     "above_09": 0.36
+   },
+   "two plants, weighted ridge 1e-09 (weaker than the grid)": {
+    "median": 0.6363408101190204,
+    "p10": -0.4488429886124708,
+    "min": -1.1450264648213169,
+    "above_09": 0.25
    },
    "three features": {
     "median": 0.9932835013803877,
@@ -488,6 +500,12 @@
     "min": -0.00764125251157284,
     "above_09": 0.36
    },
+   "two plants, weighted ridge 1e-09 (weaker than the grid)": {
+    "median": 0.7962704100645237,
+    "p10": 0.1930255793703696,
+    "min": -1.1697840497513732,
+    "above_09": 0.375
+   },
    "three features": {
     "median": 0.992745236757735,
     "p10": 0.9346081848512715,
@@ -524,6 +542,10 @@
   "1000": {
    "ridge chosen on held-out logs": [
     1e-07
+   ],
+   "ridge 1e-7 to 1e-9: change of held-out loglik, change of mean score": [
+    0.0010975853598438334,
+    0.0
    ],
    "estimated dynamics, pseudo-count 0.0001": [
     0.258,
@@ -590,6 +612,10 @@
    "ridge chosen on held-out logs": [
     1e-07
    ],
+   "ridge 1e-7 to 1e-9: change of held-out loglik, change of mean score": [
+    1.3456319048088972,
+    -0.00228737023349998
+   ],
    "estimated dynamics, pseudo-count 0.0001": [
     0.537,
     -2.173,
@@ -654,6 +680,10 @@
   "100000": {
    "ridge chosen on held-out logs": [
     1e-07
+   ],
+   "ridge 1e-7 to 1e-9: change of held-out loglik, change of mean score": [
+    62.204108109797744,
+    -0.007327456419899903
    ],
    "estimated dynamics, pseudo-count 0.0001": [
     0.531,
@@ -760,7 +790,7 @@
     -82109.72,
     -171182.58,
     -349507.85,
-    -562764.5
+    -550177.76
    ],
    "score": {
     "0": {
@@ -836,10 +866,10 @@
      "above_09": 0.1
     },
     "1000": {
-     "median": 0.6532922101131758,
-     "p10": 0.2419751440691548,
-     "min": 0.1921336578878465,
-     "above_09": 0.04
+     "median": 0.6411658579023614,
+     "p10": 0.4415204962927122,
+     "min": 0.4190099295180321,
+     "above_09": 0.1
     }
    },
    "theta": [
@@ -904,9 +934,9 @@
      1.32
     ],
     [
-     200.0,
+     289.37,
      -1000.0,
-     7.82
+     2.51
     ]
    ]
   },
@@ -1296,6 +1326,19 @@
   }
  },
  "soft_planning_V0_max_policy_diff": 8.881784197001252e-16,
+ "paired": {
+  "mode_minus_copy_mean": 0.20562270159468832,
+  "mode_wins": 20,
+  "plan_minus_mode_mean": 0.006731897708884842,
+  "plan_wins": 19,
+  "states_where_plan_differs_from_mode": [
+   1,
+   3
+  ]
+ },
+ "interlock_identity_max_policy_diff": 4.207745263329343e-14,
+ "interlock_max_effect_of_deviation_on_actions": 3.1530333899354446e-14,
+ "no_interlock_max_effect_of_deviation_on_actions": 0.8561248711861643,
  "free_directions": {
   "0.5": {
    "fit_error_both_plants": 1.9317880628477724e-14,
@@ -1334,6 +1377,23 @@
   }
  },
  "forgotten_interlock": {
+  "theta_coefficient_not_positive": {
+   "median": [
+    1.018,
+    0.0,
+    -0.3
+   ],
+   "min": [
+    0.992,
+    -0.303,
+    -0.311
+   ],
+   "max": [
+    1.325,
+    0.0,
+    -0.285
+   ]
+  },
   "theta": {
    "median": [
     0.901,
@@ -1473,6 +1533,35 @@
     -0.736,
     -0.285
    ]
+  }
+ },
+ "ridge_weaker_than_grid": {
+  "1000": {
+   "runs_with_better_heldout_loglik": 7,
+   "runs_with_lower_mean_score": 4,
+   "mean_score_change": {
+    "min": -0.008872785077399276,
+    "median": 0.0,
+    "max": 0.0
+   }
+  },
+  "10000": {
+   "runs_with_better_heldout_loglik": 10,
+   "runs_with_lower_mean_score": 7,
+   "mean_score_change": {
+    "min": -0.026540313899404977,
+    "median": -0.00228737023349998,
+    "max": 0.007538217203568953
+   }
+  },
+  "100000": {
+   "runs_with_better_heldout_loglik": 10,
+   "runs_with_lower_mean_score": 10,
+   "mean_score_change": {
+    "min": -0.14444154567013623,
+    "median": -0.007327456419899903,
+    "max": -0.0008979026283377767
+   }
   }
  }
 }

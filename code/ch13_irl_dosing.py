@@ -84,9 +84,9 @@ def true_return(pi, P, r=R):
     return np.linalg.solve(np.eye(NS) - G * np.einsum('sa,sat->st', pi, P), (pi * r).sum(1)).mean()
 
 
-def fit(C, P, phi=PHI, fixed=None):
-    """Maximum-likelihood reward weights (maximum-entropy IRL). fixed: {index: value}. Returns weights, mean log-lik."""
-    fixed = fixed or {}
+def fit(C, P, phi=PHI, fixed=None, upper=None):
+    """Maximum-likelihood reward weights (maximum-entropy IRL). fixed: {index: value}; upper: {index: upper bound}. Returns weights, mean log-lik."""
+    fixed, upper = fixed or {}, upper or {}
     free = [j for j in range(phi.shape[2]) if j not in fixed and np.abs(phi[..., j]).max() > 0]
     full = np.zeros(phi.shape[2])
     for j, v in fixed.items(): full[j] = v
@@ -98,7 +98,7 @@ def fit(C, P, phi=PHI, fixed=None):
         dQ = f + G * np.einsum('sat,tk->sak', P, dV)
         g = np.einsum('sa,sak->k', C, dQ - dV[:, None]) / ALPHA
         return -(C * lp).sum() / C.sum(), -g / C.sum()
-    o = minimize(nll, np.zeros(len(free)), jac=True, method='L-BFGS-B', bounds=[(-200, 200)] * len(free),
+    o = minimize(nll, np.zeros(len(free)), jac=True, method='L-BFGS-B', bounds=[(-5000, upper.get(j, 5000)) for j in free],
                  options=dict(maxiter=300, ftol=1e-13, gtol=1e-8))
     full[free] = o.x
     return full, -o.fun
@@ -175,9 +175,15 @@ def one_seed(job):
         r = two_plants(est_lp(CA), mA, est_lp(CC), mC, lam, CA, CC)[0]
         out[f'two plants, weighted ridge {lam:g}'] = scores(r)
         ll = float((HC * soft_opt(r, mC)[0]).sum())
+        if lam == RIDGE[0]: ll_grid_edge = ll
         if ll > best:
             best = ll; th['ridge chosen on held-out logs'] = [lam]
             out['two plants, ridge chosen on held-out logs'] = out[f'two plants, weighted ridge {lam:g}']
+    # Separate check, not part of the choice: a penalty weaker than the grid, paired with the edge of the grid.
+    r = two_plants(est_lp(CA), mA, est_lp(CC), mC, 1e-9, CA, CC)[0]
+    sc = out['two plants, weighted ridge 1e-09 (weaker than the grid)'] = scores(r)
+    th['ridge 1e-7 to 1e-9: change of held-out loglik, change of mean score'] = [
+        float((HC * soft_opt(r, mC)[0]).sum()) - ll_grid_edge, float(np.mean(sc) - np.mean(out[f'two plants, weighted ridge {RIDGE[0]:g}']))]
     for eps in EPS:
         th[f'estimated dynamics, pseudo-count {eps:g}'] = fit(CA, est_P(NAc, eps))[0]
     th['estimated dynamics'] = fit(CA, mA)[0]; out['three features'] = scores(PHI @ th['estimated dynamics'])
@@ -228,7 +234,8 @@ def forgotten_seed(s):
     C, N = sample(soft_opt(R, P)[0], P, 200, 50, np.random.default_rng(500 + s), starts=np.array([sid(MID, 1)]))
     right_ll, (t, ll), ll3 = fit(C, P)[1], fit(C, wrong), fit(C, wrong, fixed={1: -3.0})[1]
     n = C.sum()
-    return dict(theta=t.tolist(), loglik_minus_correct_model=[(ll - right_ll) * n], loglik_at_true_lambda=[(ll3 - right_ll) * n],
+    nonpos = fit(C, wrong, upper={1: 0.0})[0]    # the same fit when the violation coefficient may not be positive
+    return dict(theta_coefficient_not_positive=nonpos.tolist(), theta=t.tolist(), loglik_minus_correct_model=[(ll - right_ll) * n], loglik_at_true_lambda=[(ll3 - right_ll) * n],
                 median_score=[float(np.median(scores(PHI @ t)))],
                 share_out_of_spec_predicted=[float(np.einsum('sa,sat->t', C, wrong)[~IN_SPEC].sum() / n)],
                 share_out_of_spec_logged=[float(N.sum((0, 1))[~IN_SPEC].sum() / n)],
@@ -251,6 +258,20 @@ if __name__ == '__main__':
         V = g.normal(0, 3, NS); exact(f'random V #{k + 1}', ALPHA * lpA + V[:, None] - G * PA @ V)
     for nm, lp2, P2 in (('two plants, material', lpB, PB), ('two plants, material + actuator', lpC, PC)):
         r, nul = two_plants(lpA, PA, lp2, P2); exact(nm, r, null_dim=nul)
+    # Paired comparisons on the same 20 lines: how much of the gain of V = 0 is only the removal of randomness?
+    mode, copy = np.eye(NA)[lpA.argmax(1)], np.exp(lpA); plans = [greedy(ALPHA * lpA, P) for P in TARGETS]
+    sc_copy, sc_mode, sc_plan = [np.array([norm(pi, i) for i, pi in enumerate(pis)]) for pis in ([copy] * N_TARGETS, [mode] * N_TARGETS, plans)]
+    flips = [int((pl.argmax(1) != mode.argmax(1)).sum()) for pl in plans]
+    res['paired'] = dict(mode_minus_copy_mean=float((sc_mode - sc_copy).mean()), mode_wins=int((sc_mode > sc_copy).sum()),
+                         plan_minus_mode_mean=float((sc_plan - sc_mode).mean()), plan_wins=int((sc_plan > sc_mode).sum()),
+                         states_where_plan_differs_from_mode=[min(flips), max(flips)])
+    # Proposition 13.2: penalty behind an interlock = no penalty in the same plant without it.
+    kw = dict(push=0.6, revert=0.3, noise=1.0, stick=0.0)
+    res['interlock_identity_max_policy_diff'] = float(np.abs(np.exp(soft_opt(R, dynamics(**kw, plc=True))[0])
+                                                             - np.exp(soft_opt(PHI @ np.array([1.0, 0.0, -0.3]), dynamics(**kw))[0])).max())
+    lp_plc = soft_opt(R, dynamics(**kw, plc=True))[0].reshape(ND, NU, NA)
+    res['interlock_max_effect_of_deviation_on_actions'] = float(np.ptp(np.exp(lp_plc), axis=0).max())
+    res['no_interlock_max_effect_of_deviation_on_actions'] = float(np.ptp(np.exp(lpA).reshape(ND, NU, NA), axis=0).max())
     # Plants A and B leave any potential of the dose level free: 20 random directions, both signs, several sizes.
     W = np.random.default_rng(1).normal(size=(20, NU)); W -= W.mean(1, keepdims=True); W /= W.std(1, keepdims=True)
     res['free_directions'] = {}
@@ -271,6 +292,9 @@ if __name__ == '__main__':
         rows = [a for a in A if a[0] == n]
         res['logs'][n] = {k: summary([a[2][k] for a in rows]) for k in rows[0][2]}
         res['theta'][n] = {k: (np.median([a[3][k] for a in rows], 0) if 'ridge' in k else np.median([a[3][k] for a in rows], 0).round(3)).tolist() for k in rows[0][3]}
+    pairs = {n: np.array([a[3]['ridge 1e-7 to 1e-9: change of held-out loglik, change of mean score'] for a in A if a[0] == n]) for n in sorted({a[0] for a in A})}
+    res['ridge_weaker_than_grid'] = {n: dict(runs_with_better_heldout_loglik=int((v[:, 0] > 0).sum()), runs_with_lower_mean_score=int((v[:, 1] < 0).sum()),
+                                             mean_score_change=dict(min=float(v[:, 1].min()), median=float(np.median(v[:, 1])), max=float(v[:, 1].max()))) for n, v in pairs.items()}
     for c in cases:
         rows = [b for b in B if b[0] == c]
         res['limit'][c] = dict(true_lambda=TRUE_LAM[c], violations=[b[2] for b in rows], lam=LAMS,
@@ -281,6 +305,7 @@ if __name__ == '__main__':
     show = lambda d: ' '.join(f'{k} {v:.2f}' for k, v in d.items() if isinstance(v, float) and k != 'fit_error')
     for k, v in res['exact'].items(): print(f'{k:34s} fit {v["fit_error"]} null {v.get("null_dim")} | {show(v)}')
     print('soft planning with V=0, max policy difference from the operator', res['soft_planning_V0_max_policy_diff'])
+    print('paired', res['paired'], '| interlock identity', res['interlock_identity_max_policy_diff'])
     for k, v in res['free_directions'].items(): print(f'free direction of size {k}: fit {v["fit_error_both_plants"]:.1e} | {show(v)}')
     for n in res['logs']:
         print(n, 'transitions per plant')
@@ -289,5 +314,6 @@ if __name__ == '__main__':
     for c, v in res['limit'].items():
         print(c, 'violating steps', v['violations'])
         for i, l in enumerate(LAMS): print(f'   lambda {l:>4}  loglik drop {v["loglik_drop"][i]:>9}  theta {v["theta"][i]}  {show(v["score"][l])}')
+    for n, v in res['ridge_weaker_than_grid'].items(): print(n, 'transitions, ridge 1e-7 -> 1e-9:', v)
     print('interlock missing from the model')
     for k, v in res['forgotten_interlock'].items(): print(f'  {k}: median {v["median"]} min {v["min"]} max {v["max"]}')
