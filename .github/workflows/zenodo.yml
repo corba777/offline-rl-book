@@ -1,9 +1,9 @@
 name: Zenodo
 
 # Each published GitHub release becomes a new version of the book's Zenodo record,
-# with the PDFs attached to the release and the source zip. This replaces Zenodo's
-# GitHub integration, which archives only the source; keep that integration
-# switched off for this repository, or every release is archived twice.
+# with the free English PDF attached to the release and nothing else: no source zip.
+# Keep Zenodo's own GitHub integration switched off for this repository, or it
+# archives the source of every release as well.
 # Needs the secret ZENODO_TOKEN (scopes deposit:write and deposit:actions).
 # A daily run catches up when an upload failed: it takes the newest release and
 # does nothing if Zenodo already has that version.
@@ -42,16 +42,15 @@ jobs:
           fi
           echo "TAG=$tag" >> "$GITHUB_ENV"
           echo "release: $tag"
-      - name: Collect the release PDFs and the source zip
+      - name: Collect the book PDF
         run: |
           mkdir dist
           # gh release create uploads the assets before it publishes; retry in case they lag.
           for i in 1 2 3 4 5; do
-            gh release download "$TAG" --pattern '*.pdf' --dir dist --clobber && ls dist/*.pdf && break
+            gh release download "$TAG" --pattern 'offline-rl-book-*.pdf' --dir dist --clobber && ls dist/*.pdf && break
             sleep 20
           done
           ls dist/*.pdf
-          git archive --format=zip --prefix="offline-rl-book-${TAG#v}/" -o "dist/offline-rl-book-${TAG}-source.zip" "$TAG"
           ls -l dist
       - name: Publish the new Zenodo version
         env:

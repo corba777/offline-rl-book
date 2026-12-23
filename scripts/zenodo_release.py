@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-Publish a release as a new version of the book's Zenodo record, with files attached.
+Publish a release as a new version of the book's Zenodo record.
 
-Zenodo's GitHub integration archives only the source zip; this script uploads
-the release PDFs as well, through the Zenodo deposit API. It creates a new
+The workflow passes the free English PDF, the only file of a version since 1.1.12.
+The script goes through the Zenodo deposit API: it creates a new
 version of the concept record (so the all-versions DOI stays the same),
 replaces the files carried over from the previous version, sets the metadata
 from .zenodo.json with the version and date of this release, and publishes.
 
 Usage:
-    ZENODO_TOKEN=... python scripts/zenodo_release.py --version 1.1.4 dist/*.pdf dist/*.zip
+    ZENODO_TOKEN=... python scripts/zenodo_release.py --version 1.1.4 dist/*.pdf
     --draft     stop before publishing, to inspect the draft on zenodo.org
 ZENODO_URL selects another instance, e.g. https://sandbox.zenodo.org with a sandbox
 record id in --concept. The token needs the deposit:write and deposit:actions scopes.
