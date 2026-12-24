@@ -11,7 +11,6 @@ so the free PDF, which CI builds from the Markdown, keeps the original edition p
 Without the extras (CI, a plain clone) the pages that need them are left as they are.
 """
 import argparse
-import json
 import re
 import os
 import shutil
@@ -19,6 +18,8 @@ from pathlib import Path
 
 import yaml
 import markdown
+
+import full_edition
 
 # Base path for links (as in existing HTML)
 BASE = "/offline-rl-book"
@@ -244,6 +245,10 @@ def convert_file(md_path, out_path, extras=None, extra_chapter=False):
         text = insert_extras(text, out_path.parent.name, extras)
     if extras is not None:
         copy_figures(text, out_path.parent.parent, extras)
+    if extra_chapter:
+        full_edition.check_heading(md_path.name, text)
+    else:
+        text = full_edition.renumber(text)
     fm, body = parse_front_matter(text)
     title = fm.get("title", "Chapter")
     lang = fm.get("lang", "en")
@@ -255,7 +260,11 @@ def convert_file(md_path, out_path, extras=None, extra_chapter=False):
         lang_switch_label = "Русский"
     content, n_added = frame_added(md_to_html(body), lang)
     license_note = FOOT[lang]["chapter" if extra_chapter else "added" if n_added else "public"]
-    nav = build_nav(fm.get("prev_chapter"), fm.get("next_chapter"))
+    prev_chapter, next_chapter = fm.get("prev_chapter"), fm.get("next_chapter")
+    if not extra_chapter:
+        prev_chapter = full_edition.neighbour(md_path.name, lang, -1) or prev_chapter
+        next_chapter = full_edition.neighbour(md_path.name, lang, 1) or next_chapter
+    nav = build_nav(prev_chapter, next_chapter)
     html = (
         HEAD.replace("__LANG__", lang)
         .replace("__TITLE__", title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
@@ -280,7 +289,6 @@ def main():
     if args.extras and not (extras / "book.json").exists():
         ap.error(f"{extras}/book.json not found")
     extras = extras if not args.no_extras and (extras / "book.json").exists() else None
-    extra_chapters = json.loads((extras / "book.json").read_text(encoding="utf-8"))["chapters"] if extras else []
     for folder in ["en", "ru"]:
         md_dir = root / folder
         if not md_dir.is_dir():
@@ -290,7 +298,7 @@ def main():
             md_path = name
             out_path = md_dir / md_path.name.replace(".md", ".html")
             convert_file(md_path, out_path, extras)
-        for entry in extra_chapters:
+        for entry in full_edition.ADDED if extras else []:
             src = extras / folder / entry["file"]
             convert_file(src, md_dir / src.name.replace(".md", ".html"), extras, extra_chapter=True)
     print("Done.")

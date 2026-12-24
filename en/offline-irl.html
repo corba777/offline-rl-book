@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Chapter 13: Reward Design and Offline Inverse RL</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,300;0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>MathJax={tex:{inlineMath:[['$','$']],displayMath:[['$$','$$']],processEscapes:false},options:{skipHtmlTags:['script','noscript','style','textarea','pre']}}</script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js" async></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+  <script>document.addEventListener('DOMContentLoaded',()=>hljs.highlightAll())</script>
+  <style>
+    :root{--text:#1a1a2e;--text-light:#555570;--bg:#fafaf8;--bg-code:#f4f4f0;--accent:#2563eb;--border:#e2e2dc;--serif:'Source Serif 4',Georgia,serif;--sans:'Inter',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;--max-width:720px}
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html{font-size:18px;scroll-behavior:smooth}
+    body{font-family:var(--serif);background:var(--bg);color:var(--text);line-height:1.75;padding:0 1rem}
+    .site-header{border-bottom:1px solid var(--border);padding:1.2rem 0;margin-bottom:3rem}
+    .site-header-inner{max-width:var(--max-width);margin:0 auto;display:flex;justify-content:space-between;align-items:center}
+    .site-title{font-family:var(--sans);font-weight:600;font-size:0.95rem;color:var(--text);text-decoration:none}
+    .lang-switch{font-family:var(--sans);font-size:0.82rem;color:var(--text-light);text-decoration:none;border:1px solid var(--border);padding:0.25rem 0.65rem;border-radius:4px}
+    .lang-switch:hover{border-color:var(--accent);color:var(--accent)}
+    main{max-width:var(--max-width);margin:0 auto 6rem}
+    main img{display:block;max-width:100%;height:auto;margin:1.5rem auto}
+    h1{font-size:2rem;font-weight:600;line-height:1.25;letter-spacing:-0.02em;margin-bottom:1rem}
+    h2{font-family:var(--sans);font-size:1.15rem;font-weight:600;margin:3rem 0 0.75rem;padding-bottom:0.4rem;border-bottom:1px solid var(--border)}
+    h3{font-family:var(--sans);font-size:1rem;font-weight:600;margin:2rem 0 0.5rem}
+    p{margin-bottom:1.2rem}
+    strong{font-weight:600}
+    em{font-style:italic}
+    a{color:var(--accent);text-underline-offset:2px}
+    blockquote{border-left:3px solid var(--accent);margin:2rem 0;padding:0.75rem 0 0.75rem 1.5rem;color:var(--text-light);font-style:italic}
+    blockquote p{margin:0}
+    code{font-family:var(--mono);font-size:0.84em;background:var(--bg-code);padding:0.15em 0.35em;border-radius:3px;border:1px solid var(--border)}
+    pre{background:var(--bg-code)!important;border:1px solid var(--border);border-radius:6px;padding:1.25rem 1.5rem;overflow-x:auto;margin:1.5rem 0 2rem;font-size:0.82rem;line-height:1.6}
+    pre code{background:none;border:none;padding:0;font-size:inherit}
+    table{width:100%;border-collapse:collapse;font-family:var(--sans);font-size:0.88rem;margin:1.5rem 0 2rem}
+    th{background:var(--bg-code);font-weight:600;text-align:left;padding:0.6rem 1rem;border-bottom:2px solid var(--border)}
+    td{padding:0.55rem 1rem;border-bottom:1px solid var(--border)}
+    hr{border:none;border-top:1px solid var(--border);margin:2rem 0}
+    .chapter-nav{display:flex;justify-content:space-between;margin-top:4rem;padding-top:2rem;border-top:1px solid var(--border);font-family:var(--sans);font-size:0.85rem}
+    .chapter-nav a{color:var(--text-light);text-decoration:none;display:flex;flex-direction:column;gap:0.2rem;max-width:45%}
+    .chapter-nav a:hover{color:var(--accent)}
+    .nav-label{font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em}
+    .nav-title{font-weight:500}
+    .next{text-align:right;margin-left:auto}
+    .site-footer{border-top:1px solid var(--border);padding:2rem 0;text-align:center;font-family:var(--sans);font-size:0.8rem;color:var(--text-light)}
+    .site-footer a{color:var(--accent)}
+    .added{border-left:2px solid var(--border);padding-left:1.25rem;margin:1.5rem 0}
+    .added-note{font-family:var(--sans);font-size:0.72rem;color:var(--text-light);margin:0}
+    @media(max-width:600px){html{font-size:16px}h1{font-size:1.6rem}pre{font-size:0.78rem;padding:1rem}}
+  </style>
+</head>
+<body>
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="site-title" href="/offline-rl-book/">Offline RL</a>
+    <a class="lang-switch" href="/offline-rl-book/ru/offline-irl.html">Русский</a>
+  </div>
+</header>
+<main>
+<h1>Chapter 13: Reward Design and Offline Inverse RL</h1>
+<blockquote>
+<p><em>"The logs can show that the interlock works. They cannot show what the operator would have done without it."</em></p>
+</blockquote>
+<hr />
+<h2>Where Does the Reward Come From?</h2>
+<p>Most chapters so far started from a dataset of transitions $(s, a, r, s')$ and never asked who wrote the $r$. When we train a policy on plant logs, we usually have to add it ourselves. The historian stores temperatures, flows and setpoints; the reward is a column we add afterwards, and the policy will optimize exactly that column.</p>
+<p>Sometimes adding it is easy: more filler, less energy, stay inside the quality limits. More often the operators balance yield against pump wear and against the risk of a shutdown at three in the morning, and nobody has ever written down the exchange rate. There are three ways out, from the cheapest to the most ambitious:</p>
+<ol>
+<li><strong>Avoid the question.</strong> Copy the operator (Chapter 1). No reward is needed, and no improvement over the operator should be expected.</li>
+<li><strong>Write the reward by hand</strong> and test it like any other engineering assumption.</li>
+<li><strong>Infer the reward from the logs.</strong> This is inverse reinforcement learning (IRL): assume that the operator was optimizing something and ask what it was.</li>
+</ol>
+<p>The third option is tempting. We have years of logs from people who know the process. This chapter shows how far those logs can take us, and where they stop. A small synthetic plant, where we know the true reward, lets us check every answer.</p>
+<hr />
+<h2>A Hand-Written Reward Is a Hypothesis</h2>
+<p>Take the usual form for a process with one quantity to maximize and several things to avoid:</p>
+<p><div class="math-display">$$r_\theta(s, a) = \text{filler}(s) - \sum_i \lambda_i\, C_i(s, a).$$</div></p>
+<p>Chapter 9 covered the mechanics: what a soft penalty costs (Theorem 9.1), when a limit belongs in a projection instead, and how a Lagrangian tunes $\lambda$ to meet a budget. Chapter 10 separated hard limits from preferences for the coating line. What is left is the part that no algorithm does for us: deciding whether this reward describes what we want.</p>
+<p>A few questions settle most of it before any training:</p>
+<ul>
+<li><strong>Units.</strong> Is every term scaled so that its $\lambda_i$ can be read as an exchange rate, for example "one minute out of spec costs as much as two points of filler"? If the process engineer cannot argue with the number, it is not yet a specification.</li>
+<li><strong>Hard or negotiable?</strong> A limit that must never be crossed should not have a price. Put it in the projection or in the interlock and take it out of the reward.</li>
+<li><strong>Delay.</strong> Does the penalty arrive when the damage is done or when the lab reports it? A lab result arrives at 10:40 for a sample drawn at 10:00. Which batch did the sample come from, and when could the operator first react to the result? Attach the penalty to the batch sampled at 10:00, and keep the result out of the policy's observations until 10:40. Stored at 10:40, the penalty lands on whatever the policy was doing then.</li>
+<li><strong>Sensitivity.</strong> Halve and double each $\lambda_i$, retrain, and compare the policies rather than the returns. If the actions barely move, the exact value does not matter. If they flip, that number needs an owner.</li>
+<li><strong>Loopholes.</strong> Look at the highest-scoring episodes and show them to an operator. A policy that earns its reward by parking the line at a comfortable idle has found a gap in the reward, not a way to run the plant.</li>
+</ul>
+<p>Adding helpful terms to speed up learning is a separate matter. Ng, Harada and Russell (1999) showed which additions are harmless in every MDP: those of the form $F(s, s') = \gamma\Phi(s') - \Phi(s)$ for some function $\Phi$ of the state, known as <em>potential-based shaping</em>. They change the reward and leave the optimal policy alone. Keep this formula in mind. In a moment it will turn against us.</p>
+<hr />
+<h2>A Model of the Operator</h2>
+<p>To read a reward out of behavior we have to say how rewards produce behavior. The standard choice is the maximum-entropy model: the operator prefers better actions but does not always take the best one. Ziebart et al. (2008) introduced it; for plants with random dynamics the right version is <em>maximum causal entropy</em> (Ziebart, Bagnell and Dey, 2010), because the older one can favor actions with more uncertain outcomes. Gleave and Toyer (2022) explain the difference step by step.</p>
+<p><div class="math-display">$$\pi(a \mid s) = \exp\!\left(\frac{Q(s,a) - V(s)}{\alpha}\right), \qquad Q(s,a) = r(s,a) + \gamma\, \mathbb{E}_{s'}[V(s')],$$</div></p>
+<p><div class="math-display">$$V(s) = \alpha \log \sum_a \exp\!\left(\frac{Q(s,a)}{\alpha}\right).$$</div></p>
+<p>The temperature $\alpha$ says how strongly the operator responds to differences in value. At small $\alpha$ the best action is almost always taken; at large $\alpha$ the choice is close to random. The scale of $r$ and $\alpha$ cannot be separated: doubling both gives the same policy. We fix $\alpha$ and accept that every weight below is measured relative to it.</p>
+<p>This is a strong assumption, and it is worth saying aloud before using it. It requires one stable objective behind all the logs. Two shifts with different habits, an alarm that forces an action, or a target that changed in March all break it. So does a signal that the operator saw and the historian did not record: the fitted reward will absorb the missing signal.</p>
+<hr />
+<h2>One Log, Many Rewards</h2>
+<p>Suppose the logs are so good that we know $\pi$ exactly. What is $r$? Take the logarithm of the policy and rearrange:</p>
+<p><div class="math-display">$$r(s,a) = \alpha \log \pi(a \mid s) + V(s) - \gamma\, \mathbb{E}_{s'}[V(s')].$$</div></p>
+<p>It looks like an answer until we ask where $V$ comes from. We do not know it, and nothing in the logs will tell us.</p>
+<p><strong>Proposition 13.1</strong> (Cao, Cohen and Szpruch, 2021, Theorem 1). Let the state and action sets be finite. Fix the dynamics, $0 \le \gamma < 1$, $\alpha > 0$ and a policy $\pi$ with $\pi(a \mid s) > 0$ everywhere. For <em>any</em> function $V$ of the state, the reward defined by the formula above has $\pi$ as its maximum-entropy optimal policy.</p>
+<p><em>Proof.</em> With this reward, $r(s,a) + \gamma\,\mathbb{E}[V(s')] = \alpha \log \pi(a \mid s) + V(s)$. Call it $Q(s,a)$. Then $\alpha \log \sum_a \exp(Q(s,a)/\alpha) = V(s) + \alpha \log \sum_a \pi(a \mid s) = V(s)$, so $V$ solves the soft Bellman equation, whose solution is unique. The optimal policy is $\exp((Q - V)/\alpha) = \pi$. $\square$</p>
+<p>Pick $V$ with a random number generator and you have a reward that explains the operator perfectly. The term $V(s) - \gamma\,\mathbb{E}[V(s')]$ is potential-based shaping with $\Phi = -V$: the same freedom that made shaping harmless makes the reward impossible to pin down. With $V = 0$ the "recovered reward" is $\alpha \log \pi$, which is behavioral cloning under another name: soft planning with it at the same temperature returns the operator's policy under <em>any</em> dynamics.</p>
+<p>Why worry, if all these rewards give the same policy? Because that is guaranteed only on the plant that produced the logs, and we wanted a reward in order to use it somewhere else. The term $V(s) - \gamma\,\mathbb{E}[V(s')]$ contains an expectation over the <em>old</em> dynamics $P_A$. On a new line with dynamics $P_B$ it splits into two parts:</p>
+<p><div class="math-display">$$V - \gamma P_A V \;=\; \underbrace{V - \gamma P_B V}_{\text{shaping on the new line}} \;+\; \underbrace{\gamma\,(P_B - P_A)\,V}_{\text{left over}}.$$</div></p>
+<p>The first part is harmless there as well. The second need not be a shaping term on the new line, and it can change what the best action is.</p>
+<h3>A Small Plant with a Known Answer</h3>
+<blockquote>
+<p>📄 Full code: <a href="https://github.com/corba777/offline-rl-book/blob/main/code/ch13_irl_dosing.py"><code>ch13_irl_dosing.py</code></a>. It runs in under a minute and produces the tables of this chapter.</p>
+</blockquote>
+<p>The state is the product deviation $d \in \{-5, \dots, 5\}$, out of spec when $|d| \ge 3$, and the dose $u \in \{0, \dots, 4\}$. A command $a \in \{-1, 0, 1\}$ lowers, keeps or raises the dose. The hidden reward is</p>
+<p><div class="math-display">$$r = \frac{u}{4} - 3 \cdot \mathbf{1}[|d| \ge 3] - 0.3 \cdot \mathbf{1}[a \ne 0],$$</div></p>
+<p>with $\gamma = 0.95$ and $\alpha = 0.5$. Holding the dose costs nothing. A command to raise or lower it costs 0.3 even if the actuator is already at the corresponding stop. The next dose is $u' = \min(4,\max(0,u+a))$. On plant A the operator follows the maximum-entropy model. To draw the next deviation we use the current dose. We center a Gaussian at $\mu = 0.7\,d + 0.6\,(u - 1)$, give bin $k$ weight $\exp(-(k - \mu)^2 / 2)$ and normalize the eleven weights to probabilities.</p>
+<p>To test a recovered reward we plan with it on a <em>new</em> line whose dynamics are known. The soft Bellman equation is our model of the operator, not of the new controller: on the new line we use ordinary planning, which maximizes the discounted reward without an entropy bonus and always takes the best action. The resulting policy is scored with the true reward,</p>
+<p><div class="math-display">$$\text{score} = \frac{J - J_{\text{random}}}{J_{\text{optimal}} - J_{\text{random}}},$$</div></p>
+<p>where $J$ is the discounted true reward over an infinite horizon, averaged over all starting states. The best policy for the line gets 1, uniformly random actions get 0, and a negative score is worse than random. There are 20 such lines. Their dynamics were drawn from a fixed distribution before any method was run, and all 20 are counted.</p>
+<p>First, the ideal case: the operator's policy is known exactly.</p>
+<table>
+<thead>
+<tr>
+<th>Reward used for planning</th>
+<th>Explains the operator on A</th>
+<th style="text-align: right;">Median score</th>
+<th style="text-align: right;">Worst line</th>
+<th style="text-align: right;">Lines above 0.9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>True reward</td>
+<td>exactly</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">100%</td>
+</tr>
+<tr>
+<td>$V = 0$, i.e. $\alpha \log \pi$</td>
+<td>exactly</td>
+<td style="text-align: right;">0.61</td>
+<td style="text-align: right;">−0.01</td>
+<td style="text-align: right;">40%</td>
+</tr>
+<tr>
+<td>Random $V$, three draws</td>
+<td>exactly</td>
+<td style="text-align: right;">0.45, 0.56, 0.44</td>
+<td style="text-align: right;">−0.39, −0.16, −0.63</td>
+<td style="text-align: right;">20%, 35%, 25%</td>
+</tr>
+<tr>
+<td><em>Copy the operator, no planning</em></td>
+<td>–</td>
+<td style="text-align: right;">0.37</td>
+<td style="text-align: right;">−0.18</td>
+<td style="text-align: right;">0%</td>
+</tr>
+<tr>
+<td><em>Always take the operator's most likely action</em></td>
+<td>–</td>
+<td style="text-align: right;">0.59</td>
+<td style="text-align: right;">−0.01</td>
+<td style="text-align: right;">35%</td>
+</tr>
+</tbody>
+</table>
+<p>A perfect fit says nothing about transfer. Every reward in the table explains the logs to machine precision, and every one except the true reward does worse than random actions on at least one line.</p>
+<p>The last two rows put $V = 0$ in its place. Its 0.61 looks like a clear gain over copying the operator, but always taking the operator's most likely action, with no reward and no planning, already gives 0.59. On all 20 lines the most likely action beat sampling from the operator's policy, and planning with $\alpha \log \pi$ then changed the action in only one to three of the 55 states. Averaged over the lines, 97% of the gain comes from removing the operator's randomness.</p>
+<h3>A Second Plant</h3>
+<p>The ambiguity shrinks if the same objective is observed under different dynamics. Each plant allows its own $V$, but the reward must be the same in both, and most choices of $V$ fail that test. Cao, Cohen and Szpruch (2021) prove that a second environment or a second discount factor determines the reward up to a constant, provided the two problems differ enough. Rolland et al. (2022) turn "enough" into a rank condition that can be checked numerically: with our 55 states, a matrix with 110 columns must have rank 109.</p>
+<p>"Enough" matters. In our example a second plant that differs only in how the material reacts to the dose leaves the rank at 105, with five free dimensions, one per dose level, because the dose itself moves identically in both plants. When the actuator differs as well, only the constant is left. A second plant helps where its dynamics differ, and nowhere else. Ten identical lines are ten copies of the same evidence.</p>
+<p>On our 20 lines both pairs reach a median score of 1.00 with exact policies. For the first pair that is partly luck: five dimensions are free, and our solver returned one solution out of infinitely many. So we moved along the free directions on purpose, adding to the true reward random potentials of the dose level that both plants accept without any loss of fit. Potentials with a standard deviation of 1, comparable to the reward for a full dose, never pushed a score below 0.93. At 8 the median is still 0.99, but 15% of the 800 scores (20 potentials, both signs, 20 lines) drop below 0.9, and the worst is 0.32. A good result from one solution does not cover the others. Finite logs are another matter; we return to them below.</p>
+<hr />
+<h2>What Do the Logs Say about a Limit?</h2>
+<p>Now suppose that the engineers have told us the structure of the reward, and only the weights are missing. This is the realistic case, and also the one with the most natural question: <em>how much do our operators dislike going out of spec?</em></p>
+<p>Three plants, the same question. In each, 200 episodes of 50 steps are logged, and we ask how well each value of the penalty $\lambda$ explains them, refitting the other two weights every time. To give the method its best chance, the dynamics are known exactly.</p>
+<ul>
+<li><strong>The limit is sometimes crossed.</strong> This is plant A. The operator pays $\lambda = 3$ and is out of spec in about 8% of the steps.</li>
+<li><strong>The limit is absolute for the operator.</strong> The operator has $\lambda = 1000$ and does not cross it once in any of our runs, though the plant would allow it. This needs a calmer plant: on plant A the noise alone would carry even this operator out of spec in 4% of the steps. Here $\mu = 0.7\,d + 0.4\,(u - 1)$, the Gaussian has width 0.5 instead of 1, and bins more than one unit away from $\mu$ get no weight.</li>
+<li><strong>The limit is enforced by an interlock.</strong> Plant A again, but the PLC stops the deviation before it leaves the spec, whatever the operator does. The operator again has $\lambda = 3$.</li>
+</ul>
+<p>The fit itself is short. Solve the soft Bellman equation for the candidate weights, then ask how probable the logged actions were. This is a simplified version; the full script solves the equation faster and gives the optimizer exact gradients.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scipy.optimize</span><span class="w"> </span><span class="kn">import</span> <span class="n">minimize</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scipy.special</span><span class="w"> </span><span class="kn">import</span> <span class="n">logsumexp</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">soft_policy</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">gamma</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">iters</span><span class="o">=</span><span class="mi">600</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""log pi(a|s) of a maximum-entropy operator. r: (S, A), P: (S, A, S)."""</span>
+    <span class="n">V</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">r</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">iters</span><span class="p">):</span>
+        <span class="n">Q</span> <span class="o">=</span> <span class="n">r</span> <span class="o">+</span> <span class="n">gamma</span> <span class="o">*</span> <span class="n">P</span> <span class="o">@</span> <span class="n">V</span>
+        <span class="n">V</span> <span class="o">=</span> <span class="n">alpha</span> <span class="o">*</span> <span class="n">logsumexp</span><span class="p">(</span><span class="n">Q</span> <span class="o">/</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">Q</span> <span class="o">-</span> <span class="n">V</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">])</span> <span class="o">/</span> <span class="n">alpha</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">profile</span><span class="p">(</span><span class="n">lam</span><span class="p">,</span> <span class="n">counts</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">phi</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Best log-likelihood with the out-of-spec penalty fixed at lam.</span>
+<span class="sd">    phi: (S, A, 3) = dose, out of spec, move; counts: (S, A) from the logs."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">nll</span><span class="p">(</span><span class="n">w</span><span class="p">):</span>
+        <span class="n">r</span> <span class="o">=</span> <span class="n">phi</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">w</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="o">-</span><span class="n">lam</span><span class="p">,</span> <span class="n">w</span><span class="p">[</span><span class="mi">1</span><span class="p">]])</span>
+        <span class="k">return</span> <span class="o">-</span><span class="p">(</span><span class="n">counts</span> <span class="o">*</span> <span class="n">soft_policy</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">P</span><span class="p">))</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+    <span class="k">return</span> <span class="o">-</span><span class="n">minimize</span><span class="p">(</span><span class="n">nll</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span><span class="o">.</span><span class="n">fun</span>
+</code></pre></div>
+
+<p>In each run we subtract the best log-likelihood on the grid from the log-likelihood at each candidate penalty. The table gives the median of these differences over 10 runs. A value of $-9.9$ means a loss of 9.9. For a single run, under the usual regularity conditions, an approximate 95% likelihood-ratio interval includes penalties within about 1.9 log-likelihood units of the unrestricted maximum. That cutoff is only a guide here. We are looking at medians over runs, and the rule breaks down for a flat profile.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Candidate $\lambda$</th>
+<th style="text-align: right;">Sometimes crossed</th>
+<th style="text-align: right;">Absolute for the operator</th>
+<th style="text-align: right;">Interlock</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">−2021</td>
+<td style="text-align: right;">−2150</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">−585</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">−1650</td>
+<td style="text-align: right;">−227</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">−15,985</td>
+<td style="text-align: right;">−9.9</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">−37,727</td>
+<td style="text-align: right;"><strong>−0.1</strong></td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">1000</td>
+<td style="text-align: right;">−550,178</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Choices near the limit reveal the price.</strong> In the first plant the likelihood has one sharp peak at the true value. The operator keeps deciding how close to the limit to run, and those decisions show what a trip out of spec was worth. The decisions work with a delay. From $d = 0$, $u = 1$ all three commands carry the same risk for the next step, 0.9%. Two steps ahead, if the dose is then held, the risk is 3.5% after a hold and 5.9% after a change in either direction. Someone who checked only the immediate effect of a command would conclude that the operator has no influence on quality.</p>
+<p><strong>These choices rule out small penalties.</strong> In the second plant an operator with $\lambda = 10$ would have taken more risk near the limit. The median loss falls from 9.9 at $\lambda = 40$ to 0.1 at 80, and every larger value we tried fits about equally well. We learn that the penalty is large, and almost nothing about whether it is 160 or 1000. It is the avoided risks that tell us this. A log without violations is not enough by itself, as the next plant shows.</p>
+<p><strong>An interlock erases the evidence.</strong> In the third plant the column is zero from top to bottom. The out-of-spec states are never reached, so $\lambda$ does not enter the value of anything the operator can do, and an operator who cares deeply behaves exactly like one who does not care at all. More logs will not help. Ten years of them would give the same column of zeros. This holds for the penalty on being out of spec. If a trip of the interlock itself costs something, such as downtime, and the logs record it, that price may still be visible.</p>
+<p>It would be tidy to conclude that violations are what we need to see. They are not. Take a single decision between two actions that pay the same, except that the risky one goes out of spec with a known probability of 1%. With $\alpha = 1$, an operator who takes the risky action 40 times out of 100 has told us that $\lambda \approx \ln(60/40)/0.01 \approx 41$. Only roughly: with 100 independent choices the approximate 95% likelihood-ratio interval runs from about 1 to 81. The chance that these 40 risky choices produced no violation at all is $0.99^{40} \approx 67\%$. The reverse also happens: if both actions carry the same risk, the limit may be crossed every day and the choices still say nothing about its price. What counts is whether the operator could change the risk, knew it, and chose. We must know the risk too, because the choices alone reveal only the product of risk and penalty.</p>
+<p>The third case is common in industry and easy to misread. A dataset without a single violation looks like proof that the operators respect the limit. It may only prove that the interlock works. The number matters as soon as the reward leaves the plant. Planning on our 20 lines, which have no interlock, with each of these equally likely values (for each one the other two weights are refitted on each of the ten logs; the median is over the 200 combinations of fitted reward and line):</p>
+<table>
+<thead>
+<tr>
+<th>$\lambda$ taken from the interlock plant</th>
+<th style="text-align: right;">0</th>
+<th style="text-align: right;">1</th>
+<th style="text-align: right;">3 (true)</th>
+<th style="text-align: right;">10</th>
+<th style="text-align: right;">40</th>
+<th style="text-align: right;">1000</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Median score</td>
+<td style="text-align: right;">−0.01</td>
+<td style="text-align: right;">0.80</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">0.93</td>
+<td style="text-align: right;">0.65</td>
+<td style="text-align: right;">0.35</td>
+</tr>
+</tbody>
+</table>
+<p>An optimizer started at zero will leave $\lambda$ at zero, and report a perfect fit. If a term of the reward is protected by the control system, get its weight from the people who set the interlock, or keep the interlock on the new line and leave the term out.</p>
+<h3>The Interlock Nobody Mentioned</h3>
+<p>The column of zeros is an honest answer, and we got it only because our model knew about the interlock. Suppose that the engineer who built the model did not. The model says that a high dose will push the product out of spec; the logs show an operator who keeps the dose high all the same. The fit draws the only conclusion open to it: this operator does not mind.</p>
+<p>In our plant this is not an accident of the sample. It holds exactly.</p>
+<p><strong>Proposition 13.2.</strong> Let the state be $(d, u)$ and the reward $c(u, a) - \lambda\,I(d)$, where $I(d) = 1$ out of spec and 0 otherwise. The set of available commands depends only on $u$, and the distribution of the next dose depends only on $(u,a)$. Both are the same with and without the interlock. The interlock changes only the next deviation and guarantees $I(d') = 0$. Then, for any $\lambda$, the maximum-entropy operator on the interlocked plant has the same policy as an operator with $\lambda = 0$ and the same $\gamma$ and $\alpha$ on the plant without the interlock.</p>
+<p><em>Proof.</em> Without the penalty nothing in the reward depends on $d$, so on the plant without the interlock the soft value is a function $v(u)$ of the dose alone, and $Q_0 = c(u, a) + \gamma\,\mathbb{E}[v(u')]$. Behind the interlock try $V = v(u) - \lambda I(d)$. Since $I(d') = 0$, we get $Q = c(u, a) - \lambda I(d) + \gamma\,\mathbb{E}[v(u')] = Q_0 - \lambda I(d)$. The extra term is the same for every action, so the soft maximum over actions shifts by the same amount and $V$ solves the soft Bellman equation. Hence $Q - V = Q_0 - v$, and the action probabilities coincide. $\square$</p>
+<p>One operator cares about the limit and has an interlock. The other has no interlock and assigns no cost to crossing the limit. In every state they choose each command with exactly the same probability. No amount of logged actions separates them.</p>
+<p>We can check one prediction of Proposition 13.2 before fitting a reward. At a fixed dose, compare command frequencies across deviations for which we have enough data. With the interlock in place, the model predicts that the deviation makes no difference. Consider our ten logs from plant A without the interlock. At $u = 2$ the operator lowered the dose 25% of the time at $d = -2$ and 79% of the time at $d = 2$. Both readings are still in spec. A systematic difference like this calls at least one of our assumptions into question.</p>
+<p>The test works in one direction only. Take plant A without the interlock and drop $0.7\,d$ from $\mu$. Once we know the dose, the current deviation tells us nothing more about the next one. The operator can still manage future risk by choosing the dose. At $u = 2$ the probability of raising it is 74% with $\lambda = 0$ and 40% with $\lambda = 3$, whatever the current deviation. We generated ten logs with $\lambda = 3$ and fitted all three weights to each log. The median penalty estimate was 3.03, with estimates ranging from 2.85 to 3.21.</p>
+<p>Back to the plant with the interlock. What happens with finite logs? We fit the model without the interlock twice. First we let all three weights vary. For the last row we fix the out-of-spec coefficient at its true value of $-3$ and refit the other two.</p>
+<table>
+<thead>
+<tr>
+<th>Same interlocked logs, model without the interlock</th>
+<th style="text-align: right;">Median</th>
+<th style="text-align: right;">Range over 10 repetitions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fitted weight of the out-of-spec term (true: −3)</td>
+<td style="text-align: right;">+0.10</td>
+<td style="text-align: right;">−0.30 to +0.32</td>
+</tr>
+<tr>
+<td>Log-likelihood against the correct model</td>
+<td style="text-align: right;">+0.5</td>
+<td style="text-align: right;">0.0 to +1.7</td>
+</tr>
+<tr>
+<td>Log-likelihood with the true weight, −3</td>
+<td style="text-align: right;">−172</td>
+<td style="text-align: right;">−188 to −128</td>
+</tr>
+</tbody>
+</table>
+<p>The coefficient was free to take either sign, and the small positive median is noise: with positive values forbidden, six of the ten fits end exactly at zero. Both likelihood rows are relative to the fit that knows about the interlock, and count only the logged actions given the states, on the training logs.</p>
+<p>Silence has turned into a confident wrong answer. The penalty is gone, the likelihood is as good as with the correct model, and the true value is firmly rejected. On our 20 new lines this reward has a median score of −0.01, no better than random actions.</p>
+<p>Learning the dynamics from the same logs does not save us. The logs contain no out-of-spec states, so what the model says about them comes from the smoothing. We add a small pseudo-count to every possible transition; as it goes from 0.0001 to 0.1, the fitted weight goes from −3.6 to −0.8. Somewhere in between it passes through the truth, for no good reason.</p>
+<p>With the penalty set to zero and the other weights held fixed, the model without the interlock matches every action probability of the correct one exactly. Yet for the logged states and actions it gives the next measurement an average probability of 66% of being out of spec. In the logs this never happens. The likelihood of the actions cannot raise the alarm; a plot of predicted against measured deviation raises it at once. So before fitting anything, list every interlock and put it into the dynamics, and then check the one-step predictions against the logs near each limit.</p>
+<hr />
+<h2>Finite Logs: Structure Beats Volume</h2>
+<p>Back to the general problem, now with dynamics and policy estimated from the logs. We compare a reward with one free number per state and action, identified by two plants that differ in material and actuator, against a reward with three weights fitted on plant A alone. The dynamics are transition counts with a pseudo-count of 0.01 for every next state, and the policy is action counts with a pseudo-count of 0.5. The table pools the 20 lines and 10 repetitions; these are 200 scores but not 200 independent ones, since the lines and the fitted rewards repeat.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th style="text-align: right;">Training transitions per plant</th>
+<th style="text-align: right;">Median score</th>
+<th style="text-align: right;">10th percentile</th>
+<th style="text-align: right;">Above 0.9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\alpha \log \hat\pi$</td>
+<td style="text-align: right;">1,000</td>
+<td style="text-align: right;">0.54</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">34%</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">100,000</td>
+<td style="text-align: right;">0.59</td>
+<td style="text-align: right;">0.03</td>
+<td style="text-align: right;">35%</td>
+</tr>
+<tr>
+<td>Two plants, free reward, least squares</td>
+<td style="text-align: right;">1,000</td>
+<td style="text-align: right;">0.29</td>
+<td style="text-align: right;">−0.56</td>
+<td style="text-align: right;">13%</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">100,000</td>
+<td style="text-align: right;">0.73</td>
+<td style="text-align: right;">0.25</td>
+<td style="text-align: right;">38%</td>
+</tr>
+<tr>
+<td>Two plants, free reward, weighted ridge</td>
+<td style="text-align: right;">1,000</td>
+<td style="text-align: right;">0.47</td>
+<td style="text-align: right;">−0.49</td>
+<td style="text-align: right;">17%</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">100,000</td>
+<td style="text-align: right;">0.80</td>
+<td style="text-align: right;">0.34</td>
+<td style="text-align: right;">37%</td>
+</tr>
+<tr>
+<td>Three features, plant A only</td>
+<td style="text-align: right;">1,000</td>
+<td style="text-align: right;">0.98</td>
+<td style="text-align: right;">0.42</td>
+<td style="text-align: right;">68%</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">100,000</td>
+<td style="text-align: right;"><strong>0.99</strong></td>
+<td style="text-align: right;"><strong>0.93</strong></td>
+<td style="text-align: right;"><strong>93%</strong></td>
+</tr>
+</tbody>
+</table>
+<p>With exact policies and dynamics, these two plants identify the free reward up to an additive constant. In practice we need $\log \pi$ and the dynamics for every state–action pair, including those the operator almost never visits. Weighting the equations by their counts and adding a ridge penalty helps a little. How strong should the penalty be? We tried nine values between $10^{-7}$ and $10$ and chose the one with the highest likelihood on held-out logs from the second plant (another 20% on top of the training data). At both sizes in the table the median choice was the weakest penalty on offer. With hindsight, at 100,000 transitions $10^{-4}$ would have given a median of 0.96 and $10^{-2}$ only 0.63.</p>
+<p>Would an even weaker penalty have been better? We checked separately at 100,000 transitions per plant. Going from $10^{-7}$ to $10^{-9}$ improved the held-out likelihood in all ten runs, while the mean score on the same 20 test lines usually fell. Across runs, the median drop was 0.007 and the largest was 0.14. Pooling all 200 scores, the median stays near 0.80 while the 10th percentile falls from 0.34 to 0.19. The held-out logs tell us how well we predict the operator on the second plant. In this comparison, choosing by that criterion did not improve the transfer.</p>
+<p>Three features from one plant, with half the data, do better than either. The comparison is not a fair one, and the reason is the lesson: we gave the method the correct features. An engineer who can name what the operators care about has supplied more information than the second plant did.</p>
+<h3>When a Feature Is Missing</h3>
+<p>And if the engineer forgets one? With 100,000 transitions:</p>
+<table>
+<thead>
+<tr>
+<th>Features</th>
+<th style="text-align: right;">Median score</th>
+<th style="text-align: right;">Above 0.9</th>
+<th style="text-align: right;">Held-out log-likelihood against all three, per 10,000 steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All three</td>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;">93%</td>
+<td style="text-align: right;">–</td>
+</tr>
+<tr>
+<td>No actuator cost</td>
+<td style="text-align: right;">0.84</td>
+<td style="text-align: right;">35%</td>
+<td style="text-align: right;">−489</td>
+</tr>
+<tr>
+<td>No dose</td>
+<td style="text-align: right;">0.72</td>
+<td style="text-align: right;">40%</td>
+<td style="text-align: right;">−263</td>
+</tr>
+<tr>
+<td>No out-of-spec</td>
+<td style="text-align: right;">0.33</td>
+<td style="text-align: right;">0%</td>
+<td style="text-align: right;">−1765</td>
+</tr>
+</tbody>
+</table>
+<p>We tested ten fitted rewards on 20 lines each. Even without the dose feature, 40% of the 200 scores exceeded 0.9. Someone who tested it on a single line could easily have drawn a good one and signed off. One successful transfer does not validate a reward.</p>
+<p>The last column has better news. A missing feature costs likelihood on held-out logs from the original plant, so leaving out a feature that matters can be noticed at home, by comparing feature sets, before the reward travels anywhere. The size of the loss does not rank the damage, though: leaving out the dose costs the least likelihood, yet its median score is lower than without the actuator cost. And the check works only for features the logs can speak about. For the interlocked limit of the previous section, the likelihood with and without the term is identical.</p>
+<hr />
+<h2>Where the Offline Problem Hides</h2>
+<p>The three-feature reward transfers well. Are its weights right? The true ones are $(1.00, -3.00, -0.30)$; the table gives medians over the 10 repetitions.</p>
+<table>
+<thead>
+<tr>
+<th>Dynamics used in the fit</th>
+<th>1,000 transitions</th>
+<th>100,000 transitions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>True</td>
+<td>(1.07, −3.07, −0.29)</td>
+<td>(1.00, −3.01, −0.30)</td>
+</tr>
+<tr>
+<td>Estimated from the logs</td>
+<td>(0.25, −1.54, −0.25)</td>
+<td>(0.63, −2.61, −0.31)</td>
+</tr>
+<tr>
+<td>Estimated, but true where a pair was seen fewer than 10 times</td>
+<td>(0.93, −2.34, −0.28)</td>
+<td>(1.03, −2.93, −0.30)</td>
+</tr>
+</tbody>
+</table>
+<p>With 1,000 transitions the estimated value of the dose is a quarter of the true one, and the policy still scores a median of 0.98. The smoothing matters too: with pseudo-counts from 0.0001 to 1 the same weight comes out anywhere between −0.01 and 0.50. With a hundred times more data that range narrows to 0.53–0.64, and the weight is still off by more than a third. The last row shows where the error comes from. Repairing the model only in the rarely visited pairs, a third of all pairs in the large dataset, brings the weights back.</p>
+<p>The mechanism should look familiar. To explain why the operator chose one action, the model has to say what the <em>other</em> actions would have led to, and those are the ones the logs barely contain. A wrong guess about the road not taken is absorbed by the reward. This is the extrapolation error of Chapters 2 and 4 in a new place: there it inflated $Q$, here it bends $r$.</p>
+<p>Two consequences:</p>
+<ul>
+<li><strong>Do not present the weights as facts about people.</strong> "The operators value throughput four times less than we assumed" may be a statement about our dynamics model.</li>
+<li><strong>Physics helps here as well.</strong> The hybrid model of Chapter 9 is most useful in the rarely visited regions, which is where this fit needs it.</li>
+</ul>
+<h3>Methods Built for Fixed Logs</h3>
+<p>Classical IRL alternates between updating the reward and solving, or simulating, the resulting MDP. Without a simulator, three lines of work are the natural starting points:</p>
+<ul>
+<li><strong>CLARE</strong> (<a href="https://arxiv.org/abs/2302.04782">Yue et al., 2023</a>) names the problem <em>reward extrapolation error</em> and answers it as MOPO and MOReL do (Chapter 8): with a learned dynamics model and conservatism, this time in the reward itself. It can also use lower-quality data next to the expert's.</li>
+<li><strong>IQ-Learn</strong> (<a href="https://arxiv.org/abs/2106.12142">Garg et al., 2021</a>) learns a single soft $Q$-function that represents both the policy and the reward, and works offline and online. The reward is read out as $Q(s,a) - \gamma\,\mathbb{E}[V(s')]$. It removes the inner loop, not the ambiguity of Proposition 13.1.</li>
+<li><strong>Feasible reward sets.</strong> <a href="https://arxiv.org/abs/2402.15392">Lazzati, Mutti and Metelli (2024)</a> stop looking for <em>the</em> reward. They estimate the set of all rewards compatible with the expert, and since limited coverage prevents recovering even that set, they bound it from inside and outside. The three columns of our limit table illustrate the idea, though a likelihood profile from finite logs is not the same object as their set: a point, a half-line, and everything.</li>
+</ul>
+<hr />
+<h2>When the Engineer Can Only Compare</h2>
+<p>Sometimes nobody can name the features, but everyone in the control room can say which of two shifts went better. Pairwise comparisons also define a reward. In the Bradley–Terry model the probability that segment $\tau_1$ is preferred to $\tau_2$ is</p>
+<p><div class="math-display">$$P(\tau_1 \succ \tau_2) = \frac{\exp R_\theta(\tau_1)}{\exp R_\theta(\tau_1) + \exp R_\theta(\tau_2)}, \qquad R_\theta(\tau) = \sum_{t} r_\theta(s_t, a_t),$$</div></p>
+<p>and $\theta$ is fitted by maximum likelihood. For a reward that is linear in its features this is logistic regression on the differences in feature totals. The same model stands behind RLHF. In the standard RLHF setup, where the policy is held near a reference model by a KL penalty, DPO (Chapter 12) rewrites the preference loss in terms of the policy and the reference model and never fits a separate reward.</p>
+<p>Comparisons have one advantage over demonstrations: we choose the question. A pair of simulated segments, one of which crosses the interlocked limit, asks the engineer precisely what the logs could not answer. The usual warning still applies. The model knows about the regions where comparisons were made and guesses everywhere else.</p>
+<hr />
+<h2>A Procedure for the Plant</h2>
+<ol>
+<li><strong>Try to do without.</strong> If the aim is to reproduce the operator's behavior on the same line, start with behavioral cloning and check how well it does.</li>
+<li><strong>List the terms with the engineers.</strong> For each limit, ask which available actions would have changed the chance of crossing it, what the operator knew about that risk, and what the controller would have allowed. A log without violations can still contain many decisions about risk. Put every interlock into the dynamics, and check the one-step predictions near each limit.</li>
+<li><strong>Fit weights, not a free-form reward.</strong> Plot the likelihood profile of every weight. If a profile is flat, report the range of equally good values: the number the optimizer returned may come from its starting point, its bounds or the regularization.</li>
+<li><strong>Compare feature sets on held-out episodes.</strong> Drop each feature in turn, and try adding the ones the engineers argued about.</li>
+<li><strong>Refit with a different dynamics model.</strong> Weights that move are not findings.</li>
+<li><strong>Look for lines with different dynamics,</strong> and ask in what they differ. Hold out whole lines for testing, not random rows, and more than one.</li>
+<li><strong>Compare with simple baselines:</strong> the cloned operator, the operator's most likely action, and the hand-written reward.</li>
+<li><strong>Show the disagreements.</strong> Find situations where the new policy would consistently choose a different action from the one the operator usually takes. Ask the operator what went into that choice. You may have missed a cost, a signal or a constraint.</li>
+</ol>
+<hr />
+<h2>Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>What the logs can say</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Which reward explains this operator?</td>
+<td>Infinitely many do, one for every function of the state (Proposition 13.1)</td>
+</tr>
+<tr>
+<td>Does a second plant help?</td>
+<td>Only where its dynamics differ</td>
+</tr>
+<tr>
+<td>What is the price of a limit?</td>
+<td>It shows in choices that change a known risk, given the right features and dynamics</td>
+</tr>
+<tr>
+<td>... if the operator always took the safer option?</td>
+<td>Small penalties may be ruled out; larger ones are hard to tell apart</td>
+</tr>
+<tr>
+<td>... that an interlock enforces?</td>
+<td>Nothing; a wrong number if the model does not know about the interlock</td>
+</tr>
+<tr>
+<td>Are the fitted weights the operator's values?</td>
+<td>Only as far as the dynamics model is right about the actions not taken</td>
+</tr>
+</tbody>
+</table>
+<p>Everything in this chapter comes from a tabular toy: 55 states, an operator who follows the assumed model exactly, and features we knew to be correct. Real operators and real plants will be harder on every one of these methods. The failures are therefore the reliable part of the results. If an interlock holds the limit and a trip costs nothing, the logs do not reveal the price of that limit even here. Do not expect more from your line.</p>
+<hr />
+<h2>References</h2>
+<ul>
+<li>Ng, A. Y., Harada, D., &amp; Russell, S. (1999). <em>Policy Invariance under Reward Transformations: Theory and Application to Reward Shaping.</em> ICML. <a href="https://people.eecs.berkeley.edu/~russell/papers/icml99-shaping.pdf">PDF</a>.</li>
+<li>Ng, A. Y., &amp; Russell, S. (2000). <em>Algorithms for Inverse Reinforcement Learning.</em> ICML. <em>(the original formulation, including the ambiguity)</em></li>
+<li>Ziebart, B. D., Maas, A., Bagnell, J. A., &amp; Dey, A. K. (2008). <em>Maximum Entropy Inverse Reinforcement Learning.</em> AAAI.</li>
+<li>Ziebart, B. D., Bagnell, J. A., &amp; Dey, A. K. (2010). <em>Modeling Interaction via the Principle of Maximum Causal Entropy.</em> ICML.</li>
+<li>Gleave, A., &amp; Toyer, S. (2022). <em>A Primer on Maximum Causal Entropy Inverse Reinforcement Learning.</em> <a href="https://arxiv.org/abs/2203.11409">arXiv:2203.11409</a>.</li>
+<li>Cao, H., Cohen, S. N., &amp; Szpruch, Ł. (2021). <em>Identifiability in Inverse Reinforcement Learning.</em> NeurIPS. <a href="https://arxiv.org/abs/2106.03498">arXiv:2106.03498</a>.</li>
+<li>Rolland, P., Viano, L., Schuerhoff, N., Nikolov, B., &amp; Cevher, V. (2022). <em>Identifiability and Generalizability from Multiple Experts in Inverse Reinforcement Learning.</em> NeurIPS. <a href="https://arxiv.org/abs/2209.10974">arXiv:2209.10974</a>.</li>
+<li>Garg, D., Chakraborty, S., Cundy, C., Song, J., Geist, M., &amp; Ermon, S. (2021). <em>IQ-Learn: Inverse soft-Q Learning for Imitation.</em> NeurIPS. <a href="https://arxiv.org/abs/2106.12142">arXiv:2106.12142</a>.</li>
+<li>Yue, S., Wang, G., Shao, W., Zhang, Z., Lin, S., Ren, J., &amp; Zhang, J. (2023). <em>CLARE: Conservative Model-Based Reward Learning for Offline Inverse Reinforcement Learning.</em> ICLR. <a href="https://arxiv.org/abs/2302.04782">arXiv:2302.04782</a>.</li>
+<li>Lazzati, F., Mutti, M., &amp; Metelli, A. M. (2024). <em>Offline Inverse RL: New Solution Concepts and Provably Efficient Algorithms.</em> ICML. <a href="https://arxiv.org/abs/2402.15392">arXiv:2402.15392</a>.</li>
+<li>Kochenderfer, M. J., Wheeler, T. A., &amp; Wray, K. H. (2022). <em>Algorithms for Decision Making.</em> MIT Press. <a href="https://algorithmsbook.com">algorithmsbook.com</a>. <em>(Section 17.5 on reward shaping, Chapter 18 on imitation learning and IRL)</em></li>
+</ul></main>
+<nav class="chapter-nav">
+<a href="/offline-rl-book/en/chapter12.html" class="prev"><span class="nav-label">← Previous</span><span class="nav-title">Offline RL for Tool-Using LLM Agents</span></a>
+    <a href="/offline-rl-book/en/chapter13.html" class="next"><span class="nav-label">Next →</span><span class="nav-title">Conclusion and Future Directions</span></a>
+</nav>
+<footer class="site-footer">
+  <div style="max-width:720px;margin:0 auto">
+    Offline RL: From Theory to Industrial Practice<br>
+    Created and maintained by Artem Zvyagintsev ·
+    <a href="https://github.com/corba777/offline-rl-book">GitHub</a><br>
+    <span style="font-size:0.75rem;margin-top:0.5rem;display:block">© 2026 Artem Zvyagintsev. Educational notes on offline deep reinforcement learning. <a href="https://github.com/corba777/offline-rl-book/blob/main/LICENSE-text">This chapter: all rights reserved, free to read online</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

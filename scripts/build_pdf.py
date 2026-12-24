@@ -23,12 +23,12 @@ Book-only material (the Leanpub edition) lives in a private repository, cloned n
 to this one as ../offline-rl-book-private (or set OFFLINE_RL_BOOK_EXTRAS, or pass
 --extras DIR). When it is there, every build includes it; CI does not have it, so
 the PDF on GitHub is the public edition. Its layout:
-    book.json            {"chapters": [{"file": "chapter14.md", "after": "chapter13.md"}]}
-                         extra chapters, each in en/ and ru/, placed after a chapter of this repo
+    book.json            marks the folder as the extras; the list of extra chapters is
+                         scripts/full_edition.json here (see full_edition.py on their numbers)
     en/, ru/             the extra chapters; their ../figures/ paths resolve in the extras repo
     en/inserts/NAME.md   text that replaces a line <!-- book-insert: NAME --> in a chapter here
     figures/             figures of the extra chapters and inserts
-On the website (md2html.py) the book-insert lines are dropped.
+md2html.py puts the same material on the website.
 
 The EPUB is the ebook sold on Leanpub (pay what you want, free minimum); CI
 does not build or publish it, nor the PDF with a cover page: the PDF on GitHub
@@ -41,6 +41,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import full_edition
 
 ROOT = Path(__file__).resolve().parent.parent
 HERE = Path(__file__).resolve().parent / "pdf"
@@ -62,7 +64,7 @@ LANG = {
     "ru": dict(title="Offline RL: от теории к промышленной практике",
                subtitle="Практические заметки об offline deep RL",
                title_tex="title_ru.tex", cover="cover_ru.svg", cover_label="Обложка",
-               site=f"{SITE}/offline-rl-book/ru/", about="Об этой книге", toc="Содержание",
+               site=f"{SITE}/offline-rl-book/ru.html", about="Об этой книге", toc="Содержание",
                appendix="Приложение",
                landmarks={"Title Page": "Титульная страница", "Cover": "Обложка",
                           "Table of Contents": "Содержание"},
@@ -92,19 +94,24 @@ INSERT = re.compile(r"^<!-- book-insert: ([\w-]+) -->[ \t]*$", flags=re.M)
 
 def chapters(lang):
     """Chapter files in book order: this repo's, with the extras' chapters slotted in."""
-    files = [ROOT / lang / f"chapter{i}.md" for i in range(1, 14)] + \
-            [ROOT / lang / name for name in ("appendix.md", "appendix_b.md", "appendix_c.md")]
+    names = [f"chapter{i}.md" for i in range(1, full_edition.N_PUBLIC + 1)] if EXTRAS is None else full_edition.order()
+    added = {e["file"] for e in full_edition.ADDED}
+    files = [(EXTRAS if name in added else ROOT) / lang / name for name in names]
+    for f in files:
+        if not f.exists():
+            sys.exit(f"{f} is missing")
+    return files + [ROOT / lang / name for name in ("appendix.md", "appendix_b.md", "appendix_c.md")]
+
+
+def read_chapter(path, lang):
+    """Text of a chapter with the inserts; in the full edition, with its chapter numbers."""
+    text = insert_extras(path.read_text(encoding="utf-8"), lang)
     if EXTRAS is None:
-        return files
-    import json
-    manifest = json.loads((EXTRAS / "book.json").read_text(encoding="utf-8"))
-    for entry in reversed(manifest.get("chapters", [])):
-        extra = EXTRAS / lang / entry["file"]
-        if not extra.exists():
-            sys.exit(f"extras: {extra} is listed in book.json but missing")
-        after = [f.name for f in files].index(entry["after"])
-        files.insert(after + 1, extra)
-    return files
+        return text
+    if path.name in {e["file"] for e in full_edition.ADDED}:
+        full_edition.check_heading(path.name, text)
+        return text
+    return full_edition.renumber(text)
 
 
 def insert_extras(text, lang):
@@ -164,7 +171,6 @@ def preprocess(text, figdir, anchor, epub=False, raster_svg=False, lang="en"):
     """Turn one chapter's Markdown into pandoc-friendly Markdown for LaTeX (or EPUB).
     raster_svg: diagrams as 300 dpi PNGs instead of vector PDFs (see build_pdf)."""
     text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)                  # front matter
-    text = insert_extras(text, lang)
     # "Приложение: выбор алгоритма" loses its prefix, so the title gets its capital letter.
     text = re.sub(r"^# (?:Chapter \d+|Appendix(?: [A-Z])?|Глава \d+|Приложение(?: [A-ZА-Я])?): (.*)$",
                   lambda m: f"# {m.group(1)[:1].upper()}{m.group(1)[1:]} {{#{anchor}}}", text, count=1, flags=re.M)
@@ -279,7 +285,7 @@ def leanpub_toc(lang="en"):
     skip = {"References", "Литература", "Ссылки"}
     items = []
     for k, rel in enumerate(chapters(lang), start=1):
-        text = re.sub(r"```.*?```", "", insert_extras(rel.read_text(encoding="utf-8"), lang), flags=re.S)
+        text = re.sub(r"```.*?```", "", read_chapter(rel, lang), flags=re.S)
         title = re.search(r"^# (?:Chapter \d+|Appendix(?: [A-Z])?|Глава \d+|Приложение(?: [A-ZА-Я])?): (.*)$",
                           text, flags=re.M).group(1)
         title = title[:1].upper() + title[1:]
@@ -308,7 +314,7 @@ def build_pdf(out, tex_only=False, cover=False, raster_svg=False, lang="en", boo
     L = LANG[lang]
     parts = []
     for rel in chapters(lang):
-        md = preprocess(rel.read_text(encoding="utf-8"), figdir, chapter_id(rel),
+        md = preprocess(read_chapter(rel, lang), figdir, chapter_id(rel),
                         raster_svg=raster_svg, lang=lang)
         if rel == chapters(lang)[0]:
             # Title page and contents are numbered i, ii, ...; Chapter 1 starts at page 1.
@@ -469,9 +475,9 @@ def build_epub(out, lang="en"):
     # Cover in the style of the README banner; the PNG is also what Leanpub asks for.
     subprocess.run(["rsvg-convert", "-w", "1600", "-h", "2400", "-o", str(out / "cover.png"),
                     str(COVERS / L["cover"])], check=True)
-    parts = [preprocess(rel.read_text(encoding="utf-8"), figdir, chapter_id(rel), epub=True, lang=lang)
+    parts = [preprocess(read_chapter(rel, lang), figdir, chapter_id(rel), epub=True, lang=lang)
              for rel in chapters(lang)]
-    # pandoc numbers every chapter, so the appendices would continue as 14-16. Number them by
+    # pandoc numbers every chapter, so the appendices would continue the numbers. Number them by
     # hand with letters, as \appendix does in the PDF: "Appendix A. ...", A.1, A.1.1.
     letters = {"appendix.md": "A", "appendix_b.md": "B", "appendix_c.md": "C"}
     parts = [letter_headings(md, letters[rel.name], L["appendix"]) if rel.name in letters else md

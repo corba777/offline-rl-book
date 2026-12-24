@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Глава 13: Проектирование награды и offline inverse RL</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,300;0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>MathJax={tex:{inlineMath:[['$','$']],displayMath:[['$$','$$']],processEscapes:false},options:{skipHtmlTags:['script','noscript','style','textarea','pre']}}</script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js" async></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+  <script>document.addEventListener('DOMContentLoaded',()=>hljs.highlightAll())</script>
+  <style>
+    :root{--text:#1a1a2e;--text-light:#555570;--bg:#fafaf8;--bg-code:#f4f4f0;--accent:#2563eb;--border:#e2e2dc;--serif:'Source Serif 4',Georgia,serif;--sans:'Inter',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;--max-width:720px}
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html{font-size:18px;scroll-behavior:smooth}
+    body{font-family:var(--serif);background:var(--bg);color:var(--text);line-height:1.75;padding:0 1rem}
+    .site-header{border-bottom:1px solid var(--border);padding:1.2rem 0;margin-bottom:3rem}
+    .site-header-inner{max-width:var(--max-width);margin:0 auto;display:flex;justify-content:space-between;align-items:center}
+    .site-title{font-family:var(--sans);font-weight:600;font-size:0.95rem;color:var(--text);text-decoration:none}
+    .lang-switch{font-family:var(--sans);font-size:0.82rem;color:var(--text-light);text-decoration:none;border:1px solid var(--border);padding:0.25rem 0.65rem;border-radius:4px}
+    .lang-switch:hover{border-color:var(--accent);color:var(--accent)}
+    main{max-width:var(--max-width);margin:0 auto 6rem}
+    main img{display:block;max-width:100%;height:auto;margin:1.5rem auto}
+    h1{font-size:2rem;font-weight:600;line-height:1.25;letter-spacing:-0.02em;margin-bottom:1rem}
+    h2{font-family:var(--sans);font-size:1.15rem;font-weight:600;margin:3rem 0 0.75rem;padding-bottom:0.4rem;border-bottom:1px solid var(--border)}
+    h3{font-family:var(--sans);font-size:1rem;font-weight:600;margin:2rem 0 0.5rem}
+    p{margin-bottom:1.2rem}
+    strong{font-weight:600}
+    em{font-style:italic}
+    a{color:var(--accent);text-underline-offset:2px}
+    blockquote{border-left:3px solid var(--accent);margin:2rem 0;padding:0.75rem 0 0.75rem 1.5rem;color:var(--text-light);font-style:italic}
+    blockquote p{margin:0}
+    code{font-family:var(--mono);font-size:0.84em;background:var(--bg-code);padding:0.15em 0.35em;border-radius:3px;border:1px solid var(--border)}
+    pre{background:var(--bg-code)!important;border:1px solid var(--border);border-radius:6px;padding:1.25rem 1.5rem;overflow-x:auto;margin:1.5rem 0 2rem;font-size:0.82rem;line-height:1.6}
+    pre code{background:none;border:none;padding:0;font-size:inherit}
+    table{width:100%;border-collapse:collapse;font-family:var(--sans);font-size:0.88rem;margin:1.5rem 0 2rem}
+    th{background:var(--bg-code);font-weight:600;text-align:left;padding:0.6rem 1rem;border-bottom:2px solid var(--border)}
+    td{padding:0.55rem 1rem;border-bottom:1px solid var(--border)}
+    hr{border:none;border-top:1px solid var(--border);margin:2rem 0}
+    .chapter-nav{display:flex;justify-content:space-between;margin-top:4rem;padding-top:2rem;border-top:1px solid var(--border);font-family:var(--sans);font-size:0.85rem}
+    .chapter-nav a{color:var(--text-light);text-decoration:none;display:flex;flex-direction:column;gap:0.2rem;max-width:45%}
+    .chapter-nav a:hover{color:var(--accent)}
+    .nav-label{font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em}
+    .nav-title{font-weight:500}
+    .next{text-align:right;margin-left:auto}
+    .site-footer{border-top:1px solid var(--border);padding:2rem 0;text-align:center;font-family:var(--sans);font-size:0.8rem;color:var(--text-light)}
+    .site-footer a{color:var(--accent)}
+    .added{border-left:2px solid var(--border);padding-left:1.25rem;margin:1.5rem 0}
+    .added-note{font-family:var(--sans);font-size:0.72rem;color:var(--text-light);margin:0}
+    @media(max-width:600px){html{font-size:16px}h1{font-size:1.6rem}pre{font-size:0.78rem;padding:1rem}}
+  </style>
+</head>
+<body>
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="site-title" href="/offline-rl-book/">Offline RL</a>
+    <a class="lang-switch" href="/offline-rl-book/en/offline-irl.html">English</a>
+  </div>
+</header>
+<main>
+<h1>Глава 13: Проектирование награды и offline inverse RL</h1>
+<blockquote>
+<p><em>Логи могут показать, что блокировка работает. Они не покажут, что делал бы оператор без неё.</em></p>
+</blockquote>
+<hr />
+<h2>Откуда берётся награда?</h2>
+<p>Почти все предыдущие главы начинались с датасета переходов $(s, a, r, s')$, и мы ни разу не спросили, кто написал $r$. Когда политику обучают на логах установки, награду обычно приходится добавлять самим. В архиве лежат температуры, расходы и уставки, а награда – столбец, который мы дописываем потом. Именно его политика и будет оптимизировать.</p>
+<p>Иногда дописать его легко: больше наполнителя, меньше энергии, не выходить за пределы качества. Но чаще операторы выбирают между выходом продукта, износом насоса и риском остановки в три часа ночи, и по какому курсу они меняют одно на другое, никто никогда не записывал. Выходов три, от самого дешёвого к самому амбициозному:</p>
+<ol>
+<li><strong>Обойтись без награды.</strong> Скопировать оператора (глава 1). Награда не нужна, но и рассчитывать превзойти оператора не стоит.</li>
+<li><strong>Написать награду вручную</strong> и проверять её, как любое инженерное допущение.</li>
+<li><strong>Восстановить награду по логам.</strong> Это inverse reinforcement learning (IRL): предположим, что оператор что-то оптимизировал, и спросим, что именно.</li>
+</ol>
+<p>Третий вариант соблазнителен: у нас есть логи за много лет, и вели процесс люди, которые его знают. В этой главе мы посмотрим, как далеко можно уйти на этих логах и где они заканчиваются. Проверять ответы будем на маленькой синтетической установке, истинная награда которой нам известна.</p>
+<hr />
+<h2>Награда, написанная вручную, – это гипотеза</h2>
+<p>Возьмём обычную форму для процесса, где одну величину нужно увеличивать, а нескольких вещей избегать:</p>
+<p><div class="math-display">$$r_\theta(s, a) = \text{filler}(s) - \sum_i \lambda_i\, C_i(s, a).$$</div></p>
+<p>Механику мы разобрали в главе 9: чего стоит мягкий штраф (теорема 9.1), когда ограничению место в проекции и как Лагранжиан подбирает $\lambda$ под заданный бюджет. В главе 10 жёсткие ограничения линии нанесения покрытия были отделены от предпочтений. Осталось то, чего за нас не сделает ни один алгоритм: решить, описывает ли эта награда то, чего мы хотим.</p>
+<p>Большую часть проблем снимают несколько вопросов, заданных ещё до обучения:</p>
+<ul>
+<li><strong>Единицы.</strong> Можно ли прочитать каждое $\lambda_i$ как обменный курс, например «минута вне допуска стоит столько же, сколько два пункта наполнителя»? Если технолог не может с этим числом поспорить, это ещё не требование к процессу.</li>
+<li><strong>Жёсткое или обсуждаемое?</strong> У предела, который нельзя переходить никогда, не должно быть цены. Его место в проекции или в блокировке, а не в награде.</li>
+<li><strong>Задержка.</strong> Когда приходит штраф: когда продукт испорчен или когда об этом сообщила лаборатория? Проба отобрана в 10:00, результат пришёл в 10:40. К какой партии он относится и когда оператор впервые мог на него отреагировать? Штраф нужно привязать к партии, от которой пробу взяли в 10:00, а сам результат не показывать политике до 10:40. Если записать штраф на 10:40, он достанется тому, что политика делала в этот момент.</li>
+<li><strong>Чувствительность.</strong> Уменьшите и увеличьте каждое $\lambda_i$ вдвое, переобучите и сравните политики, а не суммарные награды. Если действия почти не изменились, точное значение неважно. Если изменились резко, у этого числа должен быть ответственный.</li>
+<li><strong>Лазейки.</strong> Возьмите эпизоды с самой высокой наградой и покажите их оператору. Политика, которая зарабатывает награду, удерживая линию на удобном холостом ходу, нашла дыру в награде, а не способ вести процесс.</li>
+</ul>
+<p>Отдельный вопрос – слагаемые, которые добавляют, чтобы ускорить обучение. Ng, Harada и Russell (1999) показали, какие добавки безвредны в любой MDP: те, что имеют вид $F(s, s') = \gamma\Phi(s') - \Phi(s)$ для некоторой функции состояния $\Phi$. Это <em>potential-based shaping</em>. Награда меняется, оптимальная политика остаётся прежней. Запомните эту формулу: сейчас она обернётся против нас.</p>
+<hr />
+<h2>Модель оператора</h2>
+<p>Чтобы прочитать награду в поведении, нужно сказать, как награда порождает поведение. Стандартный выбор – модель максимальной энтропии: оператор предпочитает лучшие действия, но не всегда выбирает самое лучшее. Её ввели Ziebart et al. (2008). Для установок со случайной динамикой нужен вариант <em>maximum causal entropy</em> (Ziebart, Bagnell и Dey, 2010), потому что исходный может отдавать предпочтение действиям с более неопределённым исходом. Подробно разницу разбирают Gleave и Toyer (2022).</p>
+<p><div class="math-display">$$\pi(a \mid s) = \exp\!\left(\frac{Q(s,a) - V(s)}{\alpha}\right), \qquad Q(s,a) = r(s,a) + \gamma\, \mathbb{E}_{s'}[V(s')],$$</div></p>
+<p><div class="math-display">$$V(s) = \alpha \log \sum_a \exp\!\left(\frac{Q(s,a)}{\alpha}\right).$$</div></p>
+<p>Температура $\alpha$ показывает, насколько сильно оператор реагирует на разницу в ценности действий. При малом $\alpha$ почти всегда выбирается лучшее действие, при большом выбор близок к случайному. Масштаб $r$ и $\alpha$ разделить нельзя: если удвоить оба, политика не изменится. Поэтому мы фиксируем $\alpha$ и помним, что все веса ниже измерены относительно неё.</p>
+<p>Это сильное допущение, и его стоит проговорить вслух. Оно требует, чтобы за всеми логами стояла одна неизменная цель. Две смены с разными привычками, аварийный сигнал, который диктует действие, или задание, изменённое в марте, его нарушают. Нарушает его и сигнал, который оператор видел, а архив не сохранил: восстановленная награда впитает этот пропавший сигнал.</p>
+<hr />
+<h2>Один лог, много наград</h2>
+<p>Допустим, логи настолько хороши, что $\pi$ известна точно. Чему равна $r$? Прологарифмируем политику и выразим награду:</p>
+<p><div class="math-display">$$r(s,a) = \alpha \log \pi(a \mid s) + V(s) - \gamma\, \mathbb{E}_{s'}[V(s')].$$</div></p>
+<p>Похоже на ответ, пока не спросишь, откуда взять $V$. Мы её не знаем, и логи её не подскажут.</p>
+<p><strong>Утверждение 13.1</strong> (Cao, Cohen и Szpruch, 2021, теорема 1). Пусть множества состояний и действий конечны. Зафиксируем динамику, $0 \le \gamma < 1$, $\alpha > 0$ и политику $\pi$, для которой $\pi(a \mid s) > 0$ всюду. Тогда для <em>любой</em> функции состояния $V$ политика $\pi$ оптимальна в смысле максимальной энтропии для награды, заданной формулой выше.</p>
+<p><em>Доказательство.</em> Для этой награды $r(s,a) + \gamma\,\mathbb{E}[V(s')] = \alpha \log \pi(a \mid s) + V(s)$. Обозначим эту величину $Q(s,a)$. Тогда $\alpha \log \sum_a \exp(Q(s,a)/\alpha) = V(s) + \alpha \log \sum_a \pi(a \mid s) = V(s)$, то есть $V$ решает soft-уравнение Беллмана, а его решение единственно. Оптимальная политика равна $\exp((Q - V)/\alpha) = \pi$. $\square$</p>
+<p>Возьмите $V$ из генератора случайных чисел, и вы получите награду, которая идеально объясняет оператора. Слагаемое $V(s) - \gamma\,\mathbb{E}[V(s')]$ – это potential-based shaping с $\Phi = -V$. Та самая свобода, которая делала shaping безвредным, не даёт определить награду однозначно. При $V = 0$ «восстановленная награда» равна $\alpha \log \pi$, а это поведенческое клонирование под другим именем: soft-планирование с ней при той же температуре возвращает политику оператора при <em>любой</em> динамике.</p>
+<p>Но если все эти награды дают одну и ту же политику, о чём беспокоиться? О том, что это гарантировано только на установке, с которой сняты логи, а награда нужна нам, чтобы применить её в другом месте. В слагаемом $V(s) - \gamma\,\mathbb{E}[V(s')]$ спрятано среднее по <em>старой</em> динамике $P_A$. На новой линии с динамикой $P_B$ оно распадается на две части:</p>
+<p><div class="math-display">$$V - \gamma P_A V \;=\; \underbrace{V - \gamma P_B V}_{\text{shaping на новой линии}} \;+\; \underbrace{\gamma\,(P_B - P_A)\,V}_{\text{остаток}}.$$</div></p>
+<p>Первая часть безвредна и здесь. Вторая на новой линии уже не обязана быть shaping и может изменить лучшее действие.</p>
+<h3>Маленькая установка с известным ответом</h3>
+<blockquote>
+<p>📄 Полный код: <a href="https://github.com/corba777/offline-rl-book/blob/main/code/ch13_irl_dosing.py"><code>ch13_irl_dosing.py</code></a>. Работает меньше минуты и строит все таблицы этой главы.</p>
+</blockquote>
+<p>Состояние – это отклонение продукта $d \in \{-5, \dots, 5\}$ (вне допуска при $|d| \ge 3$) и доза $u \in \{0, \dots, 4\}$. Команда $a \in \{-1, 0, 1\}$ уменьшает, сохраняет или увеличивает дозу. Скрытая награда:</p>
+<p><div class="math-display">$$r = \frac{u}{4} - 3 \cdot \mathbf{1}[|d| \ge 3] - 0.3 \cdot \mathbf{1}[a \ne 0].$$</div></p>
+<p>Здесь $\gamma = 0.95$, $\alpha = 0.5$. Оставить дозу прежней можно бесплатно. Команда увеличить или уменьшить её стоит 0.3, даже если исполнительный механизм уже на соответствующем упоре. Следующая доза равна $u' = \min(4,\max(0,u+a))$. На установке A оператор следует модели максимальной энтропии. Чтобы получить распределение следующего отклонения, берём гауссиану с центром в $\mu = 0.7\,d + 0.6\,(u - 1)$, присваиваем каждой ячейке $k$ вес $\exp(-(k - \mu)^2 / 2)$ и нормируем одиннадцать весов, чтобы получить вероятности.</p>
+<p>Чтобы проверить восстановленную награду, мы планируем с ней на <em>новой</em> линии с известной динамикой. Soft-уравнение Беллмана – модель оператора, а не нового регулятора. На новой линии планирование обычное: оно максимизирует дисконтированную награду без энтропийного бонуса и всегда выбирает лучшее действие. Полученную политику мы оцениваем по истинной награде:</p>
+<p><div class="math-display">$$\text{score} = \frac{J - J_{\text{random}}}{J_{\text{optimal}} - J_{\text{random}}},$$</div></p>
+<p>где $J$ – дисконтированная истинная награда на бесконечном горизонте, усреднённая по всем начальным состояниям. Лучшая для линии политика получает 1, равномерно случайные действия – 0, а отрицательный score означает, что политика хуже случайной. Таких линий 20. Их динамику мы выбрали случайно из фиксированного распределения до запуска всех методов, и в таблицы входят все 20.</p>
+<p>Начнём с идеального случая: политика оператора известна точно.</p>
+<table>
+<thead>
+<tr>
+<th>Награда для планирования</th>
+<th>Объясняет оператора на A</th>
+<th style="text-align: right;">Медиана score</th>
+<th style="text-align: right;">Худшая линия</th>
+<th style="text-align: right;">Линий выше 0.9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Истинная награда</td>
+<td>точно</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">100%</td>
+</tr>
+<tr>
+<td>$V = 0$, то есть $\alpha \log \pi$</td>
+<td>точно</td>
+<td style="text-align: right;">0.61</td>
+<td style="text-align: right;">−0.01</td>
+<td style="text-align: right;">40%</td>
+</tr>
+<tr>
+<td>Случайная $V$, три варианта</td>
+<td>точно</td>
+<td style="text-align: right;">0.45, 0.56, 0.44</td>
+<td style="text-align: right;">−0.39, −0.16, −0.63</td>
+<td style="text-align: right;">20%, 35%, 25%</td>
+</tr>
+<tr>
+<td><em>Копия оператора, без планирования</em></td>
+<td>–</td>
+<td style="text-align: right;">0.37</td>
+<td style="text-align: right;">−0.18</td>
+<td style="text-align: right;">0%</td>
+</tr>
+<tr>
+<td><em>Всегда самое вероятное действие оператора</em></td>
+<td>–</td>
+<td style="text-align: right;">0.59</td>
+<td style="text-align: right;">−0.01</td>
+<td style="text-align: right;">35%</td>
+</tr>
+</tbody>
+</table>
+<p>Идеальное объяснение логов ничего не говорит о переносе. Все награды в таблице объясняют логи с машинной точностью, и все, кроме истинной, хотя бы на одной линии проигрывают случайным действиям.</p>
+<p>Последние две строки ставят $V = 0$ на место. Кажется, что 0.61 – заметный выигрыш по сравнению с копией оператора. Но если просто всегда брать самое вероятное действие оператора, без награды и без планирования, получится уже 0.59. Самое вероятное действие оказалось лучше случайного выбора из политики оператора на всех 20 линиях, а планирование с $\alpha \log \pi$ после этого меняло действие лишь в одном–трёх состояниях из 55. В среднем по линиям 97% выигрыша даёт отказ от случайности в действиях оператора.</p>
+<h3>Вторая установка</h3>
+<p>Неоднозначность уменьшается, если ту же цель удаётся наблюдать при другой динамике. Каждая установка допускает свою $V$, но награда у них должна быть общей, и большинство вариантов $V$ этого не выдерживает. Cao, Cohen и Szpruch (2021) доказывают, что вторая среда или второй коэффициент дисконтирования определяют награду с точностью до константы, если две задачи различаются достаточно сильно. Rolland et al. (2022) превращают это «достаточно» в условие на ранг, которое можно проверить численно: при наших 55 состояниях матрица со 110 столбцами должна иметь ранг 109.</p>
+<p>Слово «достаточно» здесь важно. Если вторая установка отличается только реакцией материала на дозу, ранг в нашем примере равен 105. Остаётся пять свободных измерений, по одному на уровень дозы, потому что сама доза на обеих установках движется одинаково. Если отличается и исполнительный механизм, остаётся только константа. Вторая установка помогает там, где её динамика другая, и больше нигде. Десять одинаковых линий – это десять копий одного и того же свидетельства.</p>
+<p>На наших 20 линиях при точно известных политиках обе пары установок дают медиану 1.00. Первой паре отчасти повезло: пять измерений свободны, и решатель вернул одно решение из бесконечного множества. Поэтому мы намеренно сдвинулись вдоль свободных направлений: прибавляли к истинной награде случайные потенциалы, зависящие от дозы, – такие, что обе установки принимают их без потери качества подгонки. Потенциалы со стандартным отклонением 1, сравнимые с наградой за полную дозу, ни разу не опустили score ниже 0.93. При 8 медиана всё ещё 0.99, но 15% из 800 оценок (20 потенциалов, оба знака, 20 линий) оказываются ниже 0.9, а худшая равна 0.32. Удача с одним решением не ручается за остальные. С конечными логами всё сложнее, к ним мы вернёмся ниже.</p>
+<hr />
+<h2>Что логи говорят о пределе?</h2>
+<p>Теперь пусть структуру награды нам назвали инженеры и неизвестны только веса. Это самый реалистичный случай, и вопрос в нём возникает сам собой: <em>насколько нашим операторам не нравится выходить за допуск?</em></p>
+<p>Три установки, один вопрос. На каждой записано 200 эпизодов по 50 шагов, и мы смотрим, насколько хорошо каждое значение штрафа $\lambda$ объясняет логи, каждый раз заново подбирая два других веса. Чтобы дать методу все шансы, динамику считаем известной точно.</p>
+<ul>
+<li><strong>Предел иногда переходят.</strong> Это установка A. Оператор платит $\lambda = 3$ и проводит вне допуска около 8% шагов.</li>
+<li><strong>Предел для оператора абсолютен.</strong> У оператора $\lambda = 1000$, и ни в одном из наших прогонов он не вышел за допуск, хотя установка это позволяет. Для этого нужна установка поспокойнее: на установке A один только шум выносил бы за допуск даже такого оператора в 4% шагов. Здесь $\mu = 0.7\,d + 0.4\,(u - 1)$, ширина гауссианы 0.5 вместо 1, а ячейки дальше одной единицы от $\mu$ получают нулевой вес.</li>
+<li><strong>Предел держит блокировка.</strong> Снова установка A, но ПЛК останавливает отклонение раньше, чем оно выйдет за допуск, что бы ни делал оператор. У оператора опять $\lambda = 3$.</li>
+</ul>
+<p>Сама подгонка короткая. Решаем soft-уравнение Беллмана для пробных весов и спрашиваем, насколько вероятны записанные действия. Ниже упрощённая версия; полный скрипт решает уравнение быстрее и передаёт оптимизатору точные градиенты.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scipy.optimize</span><span class="w"> </span><span class="kn">import</span> <span class="n">minimize</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scipy.special</span><span class="w"> </span><span class="kn">import</span> <span class="n">logsumexp</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">soft_policy</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">gamma</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">iters</span><span class="o">=</span><span class="mi">600</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""log pi(a|s) of a maximum-entropy operator. r: (S, A), P: (S, A, S)."""</span>
+    <span class="n">V</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">r</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">iters</span><span class="p">):</span>
+        <span class="n">Q</span> <span class="o">=</span> <span class="n">r</span> <span class="o">+</span> <span class="n">gamma</span> <span class="o">*</span> <span class="n">P</span> <span class="o">@</span> <span class="n">V</span>
+        <span class="n">V</span> <span class="o">=</span> <span class="n">alpha</span> <span class="o">*</span> <span class="n">logsumexp</span><span class="p">(</span><span class="n">Q</span> <span class="o">/</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">Q</span> <span class="o">-</span> <span class="n">V</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">])</span> <span class="o">/</span> <span class="n">alpha</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">profile</span><span class="p">(</span><span class="n">lam</span><span class="p">,</span> <span class="n">counts</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">phi</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Best log-likelihood with the out-of-spec penalty fixed at lam.</span>
+<span class="sd">    phi: (S, A, 3) = dose, out of spec, move; counts: (S, A) from the logs."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">nll</span><span class="p">(</span><span class="n">w</span><span class="p">):</span>
+        <span class="n">r</span> <span class="o">=</span> <span class="n">phi</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">w</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="o">-</span><span class="n">lam</span><span class="p">,</span> <span class="n">w</span><span class="p">[</span><span class="mi">1</span><span class="p">]])</span>
+        <span class="k">return</span> <span class="o">-</span><span class="p">(</span><span class="n">counts</span> <span class="o">*</span> <span class="n">soft_policy</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">P</span><span class="p">))</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+    <span class="k">return</span> <span class="o">-</span><span class="n">minimize</span><span class="p">(</span><span class="n">nll</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span><span class="o">.</span><span class="n">fun</span>
+</code></pre></div>
+
+<p>В каждом прогоне из логарифма правдоподобия при каждом штрафе вычитаем лучшее значение на сетке. В таблице приведена медиана этих разностей по 10 прогонам. Число $-9.9$ означает потерю 9.9. Для одного прогона при обычных условиях регулярности можно построить приближённый 95%-й доверительный интервал по отношению правдоподобий. В него входят те штрафы, при которых логарифм правдоподобия ниже максимума по непрерывному параметру не более чем на 1.9. Здесь это лишь ориентир. В таблице стоят медианы по прогонам, а при плоском профиле само правило перестаёт работать.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Значение $\lambda$</th>
+<th style="text-align: right;">Иногда переходят</th>
+<th style="text-align: right;">Абсолютен для оператора</th>
+<th style="text-align: right;">Блокировка</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">−2021</td>
+<td style="text-align: right;">−2150</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">−585</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">−1650</td>
+<td style="text-align: right;">−227</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">−15 985</td>
+<td style="text-align: right;">−9.9</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">−37 727</td>
+<td style="text-align: right;"><strong>−0.1</strong></td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">1000</td>
+<td style="text-align: right;">−550 178</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Цену выдают решения вблизи предела.</strong> На первой установке у правдоподобия один острый пик, и он стоит на истинном значении. Оператор всё время решает, насколько близко к пределу вести процесс, и по этим решениям видно, во что он оценивает выход за допуск. Действуют они с задержкой. Из $d = 0$, $u = 1$ все три команды дают на следующем шаге одинаковый риск, 0.9%. Через два шага, если дозу дальше не трогать, риск равен 3.5% после команды «сохранить» и 5.9% после изменения дозы в любую сторону. Тот, кто проверил бы только немедленный эффект команды, решил бы, что оператор на качество не влияет.</p>
+<p><strong>Эти решения исключают малые штрафы.</strong> На второй установке оператор с $\lambda = 10$ рисковал бы вблизи предела чаще. Медианная потеря падает с 9.9 при $\lambda = 40$ до 0.1 при 80, а при всех проверенных штрафах выше 80 качество подгонки почти одинаково. Мы узнаём, что штраф велик, и почти ничего о том, 160 он или 1000. Говорят нам об этом риски, которых оператор избежал. Одного отсутствия нарушений в логе мало, и следующая установка это показывает.</p>
+<p><strong>Блокировка стирает свидетельства.</strong> На третьей установке весь столбец состоит из нулей. Что бы ни делал оператор, продукт останется в допуске. Поэтому при любом штрафе $\lambda$ оператор выбирает команды с теми же вероятностями, что и при нулевом. За десять лет мы получили бы тот же столбец нулей. Речь о штрафе за выход из допуска. У самого срабатывания блокировки тоже может быть цена, например простой. Если срабатывания попадают в логи, эту цену иногда удаётся восстановить.</p>
+<p>Напрашивается вывод, что нам нужно увидеть нарушения. Это не так. Возьмём одно решение: два действия приносят одинаковую награду, но рискованное с известной вероятностью 1% выводит за допуск. Если при $\alpha = 1$ оператор выбрал рискованное действие 40 раз из 100, он сообщил нам, что $\lambda \approx \ln(60/40)/0.01 \approx 41$. Правда, лишь приблизительно: при 100 независимых решениях 95%-й интервал отношения правдоподобий тянется примерно от 1 до 81. А вероятность, что эти 40 рискованных решений не дали ни одного нарушения, равна $0.99^{40} \approx 67\%$. Бывает и наоборот: если риск у обоих действий одинаков, предел могут переходить каждый день, а решения всё равно ничего не скажут о его цене. Важно, мог ли оператор изменить риск, знал ли он о нём и делал ли выбор. Риск должны знать и мы, потому что сами по себе решения раскрывают только произведение риска на штраф.</p>
+<p>Третий случай в промышленности обычен, и его легко прочитать неправильно. Датасет без единого нарушения выглядит как доказательство, что операторы соблюдают предел. Возможно, он доказывает лишь то, что работает блокировка. Число становится важным, как только награда покидает установку. Вот что даёт планирование на наших 20 линиях, где блокировки нет, с каждым из этих одинаково правдоподобных значений. Для каждого из них два других веса подобраны заново на каждом из десяти логов, а медиана взята по 200 сочетаниям награды и линии:</p>
+<table>
+<thead>
+<tr>
+<th>$\lambda$ с установки с блокировкой</th>
+<th style="text-align: right;">0</th>
+<th style="text-align: right;">1</th>
+<th style="text-align: right;">3 (истинное)</th>
+<th style="text-align: right;">10</th>
+<th style="text-align: right;">40</th>
+<th style="text-align: right;">1000</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Медиана score</td>
+<td style="text-align: right;">−0.01</td>
+<td style="text-align: right;">0.80</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">0.93</td>
+<td style="text-align: right;">0.65</td>
+<td style="text-align: right;">0.35</td>
+</tr>
+</tbody>
+</table>
+<p>Оптимизатор, запущенный из нуля, оставит $\lambda$ равным нулю и сообщит об идеальной подгонке. Если какое-то слагаемое награды защищает система управления, спросите его вес у тех, кто настраивал блокировку. Или сохраните блокировку на новой линии и уберите слагаемое из награды.</p>
+<h3>Блокировка, о которой никто не сказал</h3>
+<p>Столбец нулей – честный ответ, но получили мы его только потому, что наша модель знала о блокировке. Допустим, инженер, который строил модель, о ней не знал. По модели высокая доза выведет продукт за допуск, а в логах оператор всё равно держит дозу высокой. Подгонка делает единственный доступный ей вывод: этому оператору всё равно.</p>
+<p>На нашей установке это не случайность выборки, а точное равенство.</p>
+<p><strong>Утверждение 13.2.</strong> Пусть состояние – это $(d, u)$, а награда равна $c(u, a) - \lambda\,I(d)$, где $I(d) = 1$ вне допуска и 0 в допуске. Набор доступных команд зависит только от $u$, а распределение следующей дозы – только от $(u,a)$. И набор команд, и распределение следующей дозы одинаковы с блокировкой и без неё. Блокировка меняет только следующее отклонение и гарантирует $I(d') = 0$. Тогда при любом $\lambda$ политика максимальной энтропии на установке с блокировкой совпадает с политикой максимальной энтропии при $\lambda = 0$ и тех же $\gamma$ и $\alpha$ на установке без блокировки.</p>
+<p><em>Доказательство.</em> Без штрафа награда не зависит от $d$, поэтому на установке без блокировки soft-ценность – функция одной дозы $v(u)$, и $Q_0 = c(u, a) + \gamma\,\mathbb{E}[v(u')]$. За блокировкой попробуем $V = v(u) - \lambda I(d)$. Так как $I(d') = 0$, получаем $Q = c(u, a) - \lambda I(d) + \gamma\,\mathbb{E}[v(u')] = Q_0 - \lambda I(d)$. Добавка одинакова для всех действий, поэтому soft-максимум по действиям сдвигается на ту же величину и $V$ решает soft-уравнение Беллмана. Значит, $Q - V = Q_0 - v$, и вероятности действий совпадают. $\square$</p>
+<p>Одному оператору важен предел, и его защищает блокировка. У другого блокировки нет, и выход за допуск ему ничего не стоит. В каждом состоянии они выбирают каждую команду с одинаковой вероятностью. Сколько действий ни записывай, различить их не получится.</p>
+<p>Одно следствие утверждения 13.2 можно проверить ещё до подгонки награды. При одной и той же дозе сравните частоты команд для разных отклонений, по которым у вас достаточно данных. По модели при работающей блокировке отклонение на выбор команды не влияет. Что видно в наших десяти логах с установки A без блокировки? При $u = 2$ оператор снижал дозу в 25% случаев при $d = -2$ и в 79% при $d = 2$. В обоих случаях продукт ещё в допуске. Такие устойчивые различия ставят под сомнение хотя бы одно из наших допущений.</p>
+<p>В обратную сторону тест не работает. Возьмём установку A без блокировки и уберём из $\mu$ слагаемое $0.7\,d$. Если доза известна, текущее отклонение уже ничего не добавляет к прогнозу следующего. Оператор по-прежнему может управлять будущим риском, выбирая дозу. При $u = 2$ вероятность повысить её равна 74% при $\lambda = 0$ и 40% при $\lambda = 3$, каким бы ни было текущее отклонение. Мы сгенерировали десять логов при $\lambda = 3$ и по каждому заново подобрали все три веса. Медиана оценки штрафа составила 3.03, а сами оценки лежали в диапазоне от 2.85 до 3.21.</p>
+<p>Вернёмся к установке с блокировкой. Что получится на конечных логах? Подгоним модель без блокировки дважды. Сначала дадим меняться всем трём весам. Для последней строки зафиксируем коэффициент при выходе за допуск на истинном значении $-3$ и заново подберём два других веса.</p>
+<table>
+<thead>
+<tr>
+<th>Те же логи с блокировкой, модель без неё</th>
+<th style="text-align: right;">Медиана</th>
+<th style="text-align: right;">Диапазон по 10 повторам</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Вес слагаемого «вне допуска» (истинный: −3)</td>
+<td style="text-align: right;">+0.10</td>
+<td style="text-align: right;">от −0.30 до +0.32</td>
+</tr>
+<tr>
+<td>Логарифм правдоподобия относительно верной модели</td>
+<td style="text-align: right;">+0.5</td>
+<td style="text-align: right;">от 0.0 до +1.7</td>
+</tr>
+<tr>
+<td>То же при истинном весе −3</td>
+<td style="text-align: right;">−172</td>
+<td style="text-align: right;">от −188 до −128</td>
+</tr>
+</tbody>
+</table>
+<p>Знак коэффициента мы не ограничивали, и небольшая положительная медиана – это шум: если запретить положительные значения, шесть подгонок из десяти останавливаются ровно в нуле. Обе строки с правдоподобием отсчитаны от подгонки, которая знает о блокировке. Они учитывают только записанные действия при данных состояниях, на обучающих логах.</p>
+<p>Молчание логов превратилось в уверенный неверный ответ. Штраф исчез, правдоподобие не хуже, чем у верной модели, а истинное значение решительно отвергнуто. На наших 20 новых линиях медиана score с такой наградой равна −0.01, не лучше случайных действий.</p>
+<p>Не спасает и динамика, выученная по тем же логам. Состояний вне допуска в них нет, поэтому всё, что модель о них говорит, берётся из сглаживания. К каждому возможному переходу мы добавляем небольшой псевдосчётчик. Пока он растёт от 0.0001 до 0.1, вес меняется от −3.6 до −0.8. Где-то по дороге он проходит через истинное значение, но заслуги метода в этом нет.</p>
+<p>Если штраф равен нулю, а остальные веса те же, модель без блокировки в точности воспроизводит все вероятности действий верной модели. При этом для записанных состояний и действий она в среднем даёт 66% вероятности, что следующее измерение окажется вне допуска. В логах такого не бывает ни разу. Правдоподобие действий тревогу поднять не может, а график предсказанного и измеренного отклонения поднимет её сразу. Поэтому, прежде чем что-либо подгонять, перечислите все блокировки и внесите их в динамику, а затем сверьте предсказания на один шаг с логами возле каждого предела.</p>
+<hr />
+<h2>Конечные логи: структура важнее объёма</h2>
+<p>Вернёмся к общей задаче, но динамику и политику теперь оценим по логам. Сравним два подхода. В первом у награды своё число для каждой пары состояния и действия, а определяют её две установки с разным материалом и разным исполнительным механизмом. Во втором у награды три веса, подобранных на одной установке A. Динамика – это частоты переходов с псевдосчётчиком 0.01 на каждое следующее состояние, политика – частоты действий с псевдосчётчиком 0.5. В таблице объединены 20 линий и 10 повторов. Это 200 оценок, но не 200 независимых: повторяются и линии, и восстановленные награды.</p>
+<table>
+<thead>
+<tr>
+<th>Метод</th>
+<th style="text-align: right;">Обучающих переходов на установку</th>
+<th style="text-align: right;">Медиана score</th>
+<th style="text-align: right;">10-й процентиль</th>
+<th style="text-align: right;">Выше 0.9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\alpha \log \hat\pi$</td>
+<td style="text-align: right;">1 000</td>
+<td style="text-align: right;">0.54</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">34%</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">100 000</td>
+<td style="text-align: right;">0.59</td>
+<td style="text-align: right;">0.03</td>
+<td style="text-align: right;">35%</td>
+</tr>
+<tr>
+<td>Две установки, свободная награда, МНК</td>
+<td style="text-align: right;">1 000</td>
+<td style="text-align: right;">0.29</td>
+<td style="text-align: right;">−0.56</td>
+<td style="text-align: right;">13%</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">100 000</td>
+<td style="text-align: right;">0.73</td>
+<td style="text-align: right;">0.25</td>
+<td style="text-align: right;">38%</td>
+</tr>
+<tr>
+<td>Две установки, свободная награда, взвешенный ridge</td>
+<td style="text-align: right;">1 000</td>
+<td style="text-align: right;">0.47</td>
+<td style="text-align: right;">−0.49</td>
+<td style="text-align: right;">17%</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">100 000</td>
+<td style="text-align: right;">0.80</td>
+<td style="text-align: right;">0.34</td>
+<td style="text-align: right;">37%</td>
+</tr>
+<tr>
+<td>Три признака, только установка A</td>
+<td style="text-align: right;">1 000</td>
+<td style="text-align: right;">0.98</td>
+<td style="text-align: right;">0.42</td>
+<td style="text-align: right;">68%</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">100 000</td>
+<td style="text-align: right;"><strong>0.99</strong></td>
+<td style="text-align: right;"><strong>0.93</strong></td>
+<td style="text-align: right;"><strong>93%</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Если точно знать политики и динамику этих двух установок, свободную награду можно определить с точностью до аддитивной константы. На практике нужны $\log \pi$ и динамика для каждой пары состояния и действия, даже если оператор почти никогда не выбирает это действие в этом состоянии. Если взвесить уравнения по числу наблюдений и добавить ridge-регуляризацию, становится немного лучше. Но какой силы она должна быть? Из девяти значений от $10^{-7}$ до $10$ мы выбрали то, при котором правдоподобие на отложенных логах второй установки было наибольшим. На эти логи пришлось ещё 20% сверх обучающих данных. При обоих объёмах из таблицы медиана выбранных значений совпала с нижней границей сетки. Задним числом видно, что при 100 000 переходов $10^{-4}$ дало бы медиану 0.96, а $10^{-2}$ – только 0.63.</p>
+<p>Может быть, нужна регуляризация ещё слабее? Мы проверили это отдельно при 100 000 переходов на каждую установку. При переходе от $10^{-7}$ к $10^{-9}$ правдоподобие на отложенных логах выросло во всех десяти прогонах, а средний score на тех же 20 тестовых линиях обычно снижался. Медианное снижение составило 0.007, максимальное – 0.14. Если объединить все 200 оценок, медиана остаётся около 0.80, а 10-й процентиль падает с 0.34 до 0.19. По отложенным логам видно, как точно мы предсказываем действия оператора на второй установке. В этом сравнении выбор по такому критерию перенос не улучшил.</p>
+<p>Три признака с одной установки, при вдвое меньшем объёме данных, лучше обоих вариантов. Сравнение нечестное, и в этом весь урок: верные признаки мы методу подсказали. Инженер, который может назвать, что важно операторам, дал больше информации, чем вторая установка.</p>
+<h3>Если признак пропущен</h3>
+<p>А если инженер о чём-то забыл? При 100 000 переходов:</p>
+<table>
+<thead>
+<tr>
+<th>Признаки</th>
+<th style="text-align: right;">Медиана score</th>
+<th style="text-align: right;">Выше 0.9</th>
+<th style="text-align: right;">Логарифм правдоподобия на отложенных логах относительно всех трёх, на 10 000 шагов</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Все три</td>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;">93%</td>
+<td style="text-align: right;">–</td>
+</tr>
+<tr>
+<td>Без цены за команду</td>
+<td style="text-align: right;">0.84</td>
+<td style="text-align: right;">35%</td>
+<td style="text-align: right;">−489</td>
+</tr>
+<tr>
+<td>Без дозы</td>
+<td style="text-align: right;">0.72</td>
+<td style="text-align: right;">40%</td>
+<td style="text-align: right;">−263</td>
+</tr>
+<tr>
+<td>Без выхода за допуск</td>
+<td style="text-align: right;">0.33</td>
+<td style="text-align: right;">0%</td>
+<td style="text-align: right;">−1765</td>
+</tr>
+</tbody>
+</table>
+<p>Мы проверили десять восстановленных наград на 20 линиях каждую. Даже без признака дозы 40% из 200 оценок выше 0.9. Проверяй мы на одной линии, нам легко могла бы попасться удачная, и награду бы приняли. Один успешный перенос её не подтверждает.</p>
+<p>Последний столбец обнадёживает. Пропущенный признак снижает правдоподобие отложенных логов исходной установки. Значит, пропажу важного признака можно заметить дома, сравнив наборы признаков, прежде чем награда куда-то поедет. Правда, размер потери не говорит о размере ущерба: без дозы правдоподобие теряет меньше всего, а медиана score ниже, чем без цены за команду. И проверка работает только для признаков, о которых логи вообще могут что-то сказать. Для предела с блокировкой из предыдущего раздела правдоподобие со слагаемым и без него одинаково.</p>
+<hr />
+<h2>Где прячется офлайн-проблема</h2>
+<p>Награда с тремя признаками переносится хорошо. А верны ли её веса? Истинные равны $(1.00, -3.00, -0.30)$, в таблице – медианы по 10 повторам.</p>
+<table>
+<thead>
+<tr>
+<th>Динамика при подгонке</th>
+<th>1 000 переходов</th>
+<th>100 000 переходов</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Истинная</td>
+<td>(1.07, −3.07, −0.29)</td>
+<td>(1.00, −3.01, −0.30)</td>
+</tr>
+<tr>
+<td>Оценённая по логам</td>
+<td>(0.25, −1.54, −0.25)</td>
+<td>(0.63, −2.61, −0.31)</td>
+</tr>
+<tr>
+<td>Оценённая, но истинная там, где пара встретилась меньше 10 раз</td>
+<td>(0.93, −2.34, −0.28)</td>
+<td>(1.03, −2.93, −0.30)</td>
+</tr>
+</tbody>
+</table>
+<p>При 1 000 переходов вес дозы вчетверо меньше истинного, а медиана score у политики всё равно 0.98. Многое зависит и от сглаживания: с псевдосчётчиками от 0.0001 до 1 тот же вес получается любым от −0.01 до 0.50. Когда данных в сто раз больше, этот диапазон сужается до 0.53–0.64, но вес всё ещё занижен больше чем на треть. Откуда берётся ошибка, видно по последней строке. Стоит исправить модель только в редко посещаемых парах (в большом датасете это треть всех пар), и веса возвращаются на место.</p>
+<p>Механизм знакомый. Чтобы объяснить, почему оператор выбрал одно действие, модель должна сказать, к чему привели бы <em>другие</em>, а их в логах почти нет. Неверная догадка о том, чего не было, оседает в награде. Это та же extrapolation error из глав 2 и 4 на новом месте: там она раздувала $Q$, здесь искажает $r$.</p>
+<p>Отсюда два следствия:</p>
+<ul>
+<li><strong>Не выдавайте веса за факты о людях.</strong> Фраза «операторы ценят производительность вчетверо меньше, чем мы думали» может оказаться высказыванием о нашей модели динамики.</li>
+<li><strong>Физика помогает и здесь.</strong> Гибридная модель из главы 9 полезнее всего в редко посещаемых областях, а именно там она и нужна этой подгонке.</li>
+</ul>
+<h3>Методы для фиксированных логов</h3>
+<p>Классический IRL по очереди обновляет награду и решает полученную MDP или моделирует её. Если симулятора нет, начинать стоит с трёх направлений:</p>
+<ul>
+<li><strong>CLARE</strong> (<a href="https://arxiv.org/abs/2302.04782">Yue et al., 2023</a>) называет проблему <em>reward extrapolation error</em> и отвечает на неё так же, как MOPO и MOReL (глава 8): обученной моделью динамики и консерватизмом, только теперь в самой награде. Вместе с данными эксперта метод умеет использовать и данные похуже.</li>
+<li><strong>IQ-Learn</strong> (<a href="https://arxiv.org/abs/2106.12142">Garg et al., 2021</a>) учит одну soft $Q$-функцию, которая задаёт и политику, и награду, и работает как офлайн, так и онлайн. Награда считывается как $Q(s,a) - \gamma\,\mathbb{E}[V(s')]$. Внутренний цикл исчезает, неоднозначность из утверждения 13.1 остаётся.</li>
+<li><strong>Множества допустимых наград.</strong> <a href="https://arxiv.org/abs/2402.15392">Lazzati, Mutti и Metelli (2024)</a> не ищут <em>ту самую</em> награду. Они оценивают множество всех наград, совместимых с экспертом. При неполном покрытии восстановить нельзя и его, поэтому они ограничивают его изнутри и снаружи. Эту идею иллюстрируют три столбца нашей таблицы о пределе: точка, полупрямая и всё что угодно. Профиль правдоподобия на конечных логах, впрочем, не то же самое, что их множество.</li>
+</ul>
+<hr />
+<h2>Когда инженер может только сравнивать</h2>
+<p>Бывает, что признаки не может назвать никто, зато любой в операторной скажет, какая из двух смен отработала лучше. Попарные сравнения тоже задают награду. В модели Брэдли – Терри вероятность, что сегмент $\tau_1$ предпочтут сегменту $\tau_2$, равна</p>
+<p><div class="math-display">$$P(\tau_1 \succ \tau_2) = \frac{\exp R_\theta(\tau_1)}{\exp R_\theta(\tau_1) + \exp R_\theta(\tau_2)}, \qquad R_\theta(\tau) = \sum_{t} r_\theta(s_t, a_t),$$</div></p>
+<p>а $\theta$ подбирают методом максимального правдоподобия. Если награда линейна по признакам, это логистическая регрессия на разностях их сумм. Та же модель стоит за RLHF. В стандартной постановке RLHF, где KL-штраф удерживает политику рядом с reference model, DPO (глава 12) выражает функцию потерь на предпочтениях через политику и reference model и отдельную награду не обучает.</p>
+<p>У сравнений есть одно преимущество перед демонстрациями: вопрос выбираем мы. Пара смоделированных сегментов, один из которых переходит предел, защищённый блокировкой, спрашивает у инженера ровно то, на что не смогли ответить логи. Обычное предостережение остаётся в силе: модель знает те области, где проводились сравнения, а во всех остальных угадывает.</p>
+<hr />
+<h2>Порядок работы на установке</h2>
+<ol>
+<li><strong>Попробуйте обойтись без награды.</strong> Если достаточно воспроизвести поведение оператора на той же линии, начните с поведенческого клонирования и проверьте, насколько хорошо это получилось.</li>
+<li><strong>Составьте с инженерами список слагаемых.</strong> О каждом пределе спросите, какие из доступных действий изменили бы вероятность его перейти, что оператор знал об этом риске и что допустила бы система управления. В логе без нарушений может быть много решений о риске. Внесите в динамику все блокировки и проверьте предсказания на один шаг возле каждого предела.</li>
+<li><strong>Подбирайте веса, а не награду произвольной формы.</strong> Постройте профиль правдоподобия для каждого веса. Если профиль плоский, приводите диапазон одинаково хороших значений: число, которое вернул оптимизатор, может определяться начальной точкой, границами или регуляризацией.</li>
+<li><strong>Сравните наборы признаков на отложенных эпизодах.</strong> Уберите каждый признак по очереди и попробуйте добавить те, о которых инженеры спорили.</li>
+<li><strong>Повторите подгонку с другой моделью динамики.</strong> Веса, которые при этом сдвинулись, – не результат.</li>
+<li><strong>Найдите линии с другой динамикой</strong> и выясните, чем именно они отличаются. Откладывайте для проверки целые линии, а не случайные строки, и больше одной.</li>
+<li><strong>Сравните с простыми базовыми вариантами:</strong> клонированным оператором, его самым вероятным действием и наградой, написанной вручную.</li>
+<li><strong>Покажите расхождения.</strong> Найдите ситуации, в которых новая политика раз за разом выбирает одно действие, а оператор обычно выбирает другое. Спросите оператора, что он учитывал при выборе. Возможно, вы упустили издержки, сигнал или ограничение.</li>
+</ol>
+<hr />
+<h2>Итог</h2>
+<table>
+<thead>
+<tr>
+<th>Вопрос</th>
+<th>Что могут сказать логи</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Какая награда объясняет этого оператора?</td>
+<td>Бесконечно много, по одной на каждую функцию состояния (утверждение 13.1)</td>
+</tr>
+<tr>
+<td>Помогает ли вторая установка?</td>
+<td>Только там, где её динамика другая</td>
+</tr>
+<tr>
+<td>Какова цена предела?</td>
+<td>Видна по решениям, которые меняют известный риск, если верны признаки и динамика</td>
+</tr>
+<tr>
+<td>... если оператор всегда выбирал более безопасное?</td>
+<td>Малые штрафы иногда можно исключить, большие трудно различить между собой</td>
+</tr>
+<tr>
+<td>... если предел держит блокировка?</td>
+<td>Ничего; а если модель о блокировке не знает – неверное число</td>
+</tr>
+<tr>
+<td>Отражают ли найденные веса ценности оператора?</td>
+<td>Лишь настолько, насколько модель динамики права насчёт невыбранных действий</td>
+</tr>
+</tbody>
+</table>
+<p>Всё в этой главе получено на игрушечном табличном примере: 55 состояний, оператор, который точно следует предполагаемой модели, и признаки, о которых мы знали, что они верны. С реальными операторами и установками любому из этих методов придётся труднее. Поэтому надёжнее всего здесь именно неудачи. Если предел держит блокировка и её срабатывание ничего не стоит, логи не раскрывают цену этого предела даже здесь. Не ждите большего от своей линии.</p>
+<hr />
+<h2>Литература</h2>
+<ul>
+<li>Ng, A. Y., Harada, D., &amp; Russell, S. (1999). <em>Policy Invariance under Reward Transformations: Theory and Application to Reward Shaping.</em> ICML. <a href="https://people.eecs.berkeley.edu/~russell/papers/icml99-shaping.pdf">PDF</a>.</li>
+<li>Ng, A. Y., &amp; Russell, S. (2000). <em>Algorithms for Inverse Reinforcement Learning.</em> ICML. <em>(исходная постановка, включая неоднозначность)</em></li>
+<li>Ziebart, B. D., Maas, A., Bagnell, J. A., &amp; Dey, A. K. (2008). <em>Maximum Entropy Inverse Reinforcement Learning.</em> AAAI.</li>
+<li>Ziebart, B. D., Bagnell, J. A., &amp; Dey, A. K. (2010). <em>Modeling Interaction via the Principle of Maximum Causal Entropy.</em> ICML.</li>
+<li>Gleave, A., &amp; Toyer, S. (2022). <em>A Primer on Maximum Causal Entropy Inverse Reinforcement Learning.</em> <a href="https://arxiv.org/abs/2203.11409">arXiv:2203.11409</a>.</li>
+<li>Cao, H., Cohen, S. N., &amp; Szpruch, Ł. (2021). <em>Identifiability in Inverse Reinforcement Learning.</em> NeurIPS. <a href="https://arxiv.org/abs/2106.03498">arXiv:2106.03498</a>.</li>
+<li>Rolland, P., Viano, L., Schuerhoff, N., Nikolov, B., &amp; Cevher, V. (2022). <em>Identifiability and Generalizability from Multiple Experts in Inverse Reinforcement Learning.</em> NeurIPS. <a href="https://arxiv.org/abs/2209.10974">arXiv:2209.10974</a>.</li>
+<li>Garg, D., Chakraborty, S., Cundy, C., Song, J., Geist, M., &amp; Ermon, S. (2021). <em>IQ-Learn: Inverse soft-Q Learning for Imitation.</em> NeurIPS. <a href="https://arxiv.org/abs/2106.12142">arXiv:2106.12142</a>.</li>
+<li>Yue, S., Wang, G., Shao, W., Zhang, Z., Lin, S., Ren, J., &amp; Zhang, J. (2023). <em>CLARE: Conservative Model-Based Reward Learning for Offline Inverse Reinforcement Learning.</em> ICLR. <a href="https://arxiv.org/abs/2302.04782">arXiv:2302.04782</a>.</li>
+<li>Lazzati, F., Mutti, M., &amp; Metelli, A. M. (2024). <em>Offline Inverse RL: New Solution Concepts and Provably Efficient Algorithms.</em> ICML. <a href="https://arxiv.org/abs/2402.15392">arXiv:2402.15392</a>.</li>
+<li>Kochenderfer, M. J., Wheeler, T. A., &amp; Wray, K. H. (2022). <em>Algorithms for Decision Making.</em> MIT Press. <a href="https://algorithmsbook.com">algorithmsbook.com</a>. <em>(раздел 17.5 о reward shaping, глава 18 об imitation learning и IRL)</em></li>
+</ul></main>
+<nav class="chapter-nav">
+<a href="/offline-rl-book/ru/chapter12.html" class="prev"><span class="nav-label">← Previous</span><span class="nav-title">Offline RL для tool-using LLM-агентов</span></a>
+    <a href="/offline-rl-book/ru/chapter13.html" class="next"><span class="nav-label">Next →</span><span class="nav-title">Заключение и перспективы</span></a>
+</nav>
+<footer class="site-footer">
+  <div style="max-width:720px;margin:0 auto">
+    Offline RL: From Theory to Industrial Practice<br>
+    Created and maintained by Artem Zvyagintsev ·
+    <a href="https://github.com/corba777/offline-rl-book">GitHub</a><br>
+    <span style="font-size:0.75rem;margin-top:0.5rem;display:block">© 2026 Artem Zvyagintsev. Educational notes on offline deep reinforcement learning. <a href="https://github.com/corba777/offline-rl-book/blob/main/LICENSE-text">Эта глава: все права защищены, онлайн читать бесплатно</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

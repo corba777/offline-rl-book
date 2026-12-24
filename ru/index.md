@@ -94,8 +94,14 @@ permalink: "/offline-rl-book/ru/"
     </a>
   </li>
   <li>
+    <a href="/offline-rl-book/ru/offline-irl.html">
+      <span><span class="ch-num">Гл 13</span>Проектирование награды и offline inverse RL</span>
+      <span class="ch-status ready">готово</span>
+    </a>
+  </li>
+  <li>
     <a href="/offline-rl-book/ru/chapter13.html">
-      <span><span class="ch-num">Гл 13</span>Заключение и перспективы</span>
+      <span><span class="ch-num">Гл 14</span>Заключение и перспективы</span>
       <span class="ch-status ready">готово</span>
     </a>
   </li>

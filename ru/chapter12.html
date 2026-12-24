@@ -516,7 +516,7 @@
 </ul>
 <p>Для доли успеха около 0.7 95%-й интервал по 100 задачам имеет полуширину до ±9 пунктов (ровно ±9, когда каждая задача решается по принципу «всё или ничего»); 500 независимых rollouts дали бы ±4. «71% ± 2%» из таблицы выше, если читать это как 95%-й интервал, требует около 2000 задач.</p>
 <p class="added-note">Дополнение · © Artem Zvyagintsev, все права защищены</p></div>
-<p>Этот контракт – agentic-аналог раздела главы 13 «Промышленное внедрение: этапы допуска (gates)»: офлайн-метрики и OPE служат материалом для Gate 2, а контракт оценки – то, что Gate 3 (shadow-режим) и Gate 4 (ограниченный rollout) должны подтвердить на живых задачах.</p>
+<p>Этот контракт – agentic-аналог раздела главы 14 «Промышленное внедрение: этапы допуска (gates)»: офлайн-метрики и OPE служат материалом для Gate 2, а контракт оценки – то, что Gate 3 (shadow-режим) и Gate 4 (ограниченный rollout) должны подтвердить на живых задачах.</p>
 <hr />
 <h2>LLM в роли генератора, разметчика и критика</h2>
 <p>В офлайн-пайплайнах для агентов LLM выступает не только политикой. KALM и TEDUO – это <strong>LLM-assisted offline RL</strong>, относящийся скорее к управлению с языковыми целями или к дополнению данных rollouts, чем к узкому классу «чат-агентов с инструментами», но сам паттерн работы с данными переносится:</p>
@@ -858,7 +858,7 @@ Dataset: no multiplication support
 <li>нужно улучшить фиксированную behavior policy, не собирая данные заново.</li>
 </ul>
 <p>Если эти условия не выполняются, вкладывайтесь сначала в <strong>логирование</strong>, <strong>BC baselines</strong> и <strong>OPE</strong>, а уже потом в value-based offline RL.</p>
-<p>Классические методы и ориентиры по их выбору собраны в <a href="/offline-rl-book/ru/appendix.html">Приложении</a>. <a href="/offline-rl-book/ru/chapter13.html">Глава 13</a> завершает книгу.</p>
+<p>Классические методы и ориентиры по их выбору собраны в <a href="/offline-rl-book/ru/appendix.html">Приложении</a>. <a href="/offline-rl-book/ru/chapter13.html">Глава 14</a> завершает книгу.</p>
 <hr />
 <h2>Литература</h2>
 <ul>
@@ -889,7 +889,7 @@ Dataset: no multiplication support
 </ul></main>
 <nav class="chapter-nav">
 <a href="/offline-rl-book/ru/chapter11.html" class="prev"><span class="nav-label">← Previous</span><span class="nav-title">Объяснимость в Offline RL</span></a>
-    <a href="/offline-rl-book/ru/chapter13.html" class="next"><span class="nav-label">Next →</span><span class="nav-title">Заключение и перспективы</span></a>
+    <a href="/offline-rl-book/ru/offline-irl.html" class="next"><span class="nav-label">Next →</span><span class="nav-title">Проектирование награды и offline inverse RL</span></a>
 </nav>
 <footer class="site-footer">
   <div style="max-width:720px;margin:0 auto">
