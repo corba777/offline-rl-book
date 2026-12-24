@@ -48,6 +48,13 @@
 \clubpenalty=10000
 % Keep a heading together with the start of what follows it.
 \usepackage{needspace}
+% \needspace also marks its place as a good page break (\penalty-100), and TeX then
+% leaves half a page empty before a table that fits. Here it breaks only when it must.
+\makeatletter
+\renewcommand{\needspace}[1]{\par\penalty\z@\begingroup
+  \setlength{\dimen@}{#1}\dimen@ii\pagegoal\advance\dimen@ii-\pagetotal
+  \ifdim\dimen@>\dimen@ii\ifdim\dimen@ii>\z@\vfil\fi\break\fi\endgroup}
+\makeatother
 \usepackage{etoolbox}
 \pretocmd{\section}{\needspace{7\baselineskip}}{}{}
 \pretocmd{\subsection}{\needspace{6\baselineskip}}{}{}

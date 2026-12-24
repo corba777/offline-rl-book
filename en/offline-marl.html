@@ -79,7 +79,7 @@
 <p>Training may use everything in the logs, including what the other agents did. This arrangement is called <em>centralized training with decentralized execution</em>. The product is a real restriction. The logging policy $\beta(\mathbf{a} \mid s)$ usually does not have this form, even if every operator acted alone, because the log mixes shifts, recipes and seasons. There is a way around the restriction that still lets every agent act alone: give all of them the same signal to condition on. We will need it soon.</p>
 <h3>The Example in Numbers</h3>
 <blockquote>
-<p>📄 Full code: <a href="https://github.com/corba777/offline-rl-book/blob/main/code/ch14_offline_marl.py"><code>ch14_offline_marl.py</code></a>. It runs in a minute or two and produces the tables of this chapter.</p>
+<p>📄 Full code: <a href="https://github.com/corba777/offline-rl-book/blob/main/code/ch14_offline_marl.py"><code>ch14_offline_marl.py</code></a>. It runs in a few minutes and produces the tables of this chapter.</p>
 </blockquote>
 <p>The state is the thickness deviation $d \in \{-4, \dots, 4\}$, out of spec when $|d| \ge 3$. Both stations see it. The dose $a$ and the speed $b$ take the values 0, 1, 2 and are chosen simultaneously. They have to balance: the next deviation is centered at $0.7\,d + 0.9\,(a + b - 2)$, with a Gaussian of width 0.6 evaluated on the bins and normalized. A step out of spec costs 3. In spec, the reward is the value of the product made in that step. A slow line makes less, but a coating with more filler sells for more:</p>
 <table>
