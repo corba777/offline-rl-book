@@ -45,6 +45,7 @@ SCRIPTS = [
     ("chapter11_causal_toy.py",   []),
     ("agentic_offline_rl_toy.py", []),
     ("ch13_irl_dosing.py",        []),
+    ("ch14_offline_marl.py",      []),
     ("rl_stats.py",               []),
 ]
 TIMEOUT_S = 600
