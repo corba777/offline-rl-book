@@ -396,6 +396,14 @@ Body (Safe Offline RL): "**Conservative Safety Critics** (Le Cleac'h et al., 202
 
 ---
 
+## ✅ AJ. Chapters 1 and 3 – a vacuous bound, averaged modes, reuse of FQE models *(fixed)*
+
+- **Ch. 1, compounding error.** The example $0.01 \times 180^2 = 324$ exceeds the largest possible loss, $HC = 180\,C$. The text now says that the bound is vacuous there and holds information only for $H < 1/\epsilon = 100$ steps. The summary table says "worst-case bound" instead of "error growth": the theorem does not claim that errors must grow quadratically.
+- **Ch. 1, multi-modal behavior.** Averaging over modes is a property of the squared error, not of behavioral cloning in general.
+- **Ch. 3, FQE.** "Reuse a single model if policies are similar" is replaced: a model trained for a similar policy is a starting point and must be trained further, because until then it estimates the value of the old policy.
+
+---
+
 ## ✅ Batch fix (review pass, 2026-06)
 
 | Item | Fix applied |

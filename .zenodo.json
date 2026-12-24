@@ -8,7 +8,7 @@
   "description": "<p>Applied notes on offline reinforcement learning, in English and Russian: behavioral cloning, off-policy evaluation, conservative and implicit value learning, policy constraints, Decision Transformers, model-based methods, physics-informed control, an industrial case study with multi-seed ablations, explainability, and tool-using LLM agents, with runnable PyTorch code for every chapter.</p><p>File: the PDF of the free English edition. The code, the saved experiment results and the source of the companion paper on the Chapter 10 case study are on <a href=\"https://github.com/corba777/offline-rl-book\">GitHub</a>. Text and figures are licensed under CC BY 4.0; the code under MIT.</p><p>Read online: <a href=\"https://corba777.github.io/offline-rl-book/\">corba777.github.io/offline-rl-book</a></p>",
   "license": "cc-by-4.0",
   "language": "eng",
-  "version": "1.1.11",
+  "version": "1.2.0",
   "keywords": [
     "offline reinforcement learning",
     "conservative Q-learning",

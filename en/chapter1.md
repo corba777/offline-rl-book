@@ -226,7 +226,7 @@ where:
 - $C$ is the bound on the per-step cost (costs in $[0, C]$); no smoothness of the dynamics is assumed – a single mistake can lead anywhere, which is exactly why errors compound
 - The bound grows as $\mathcal{O}(H^2)$
 
-**The $H^2$ term is the problem.** For a 30-minute prediction horizon at 10-second intervals, $H = 180$. Even tiny per-step error $\epsilon = 0.01$ produces a bound of $0.01 \times 180^2 = 324$. The number shows the scale of a worst-case bound, not the degradation to expect: the theorem assumes a finite, undiscounted horizon, a 0–1 disagreement rate measured on the expert's own states, and nothing about the dynamics, so it must cover the case where every mistake is unrecoverable. The bound is loose in practice, but the trend is real.
+**The $H^2$ term is the problem.** For a 30-minute prediction horizon at 10-second intervals, $H = 180$. Even tiny per-step error $\epsilon = 0.01$ produces a bound of $0.01 \times 180^2 = 324$ in units of $C$. No policy can lose more than $HC = 180\,C$ here, so the bound is already vacuous: with $\epsilon = 0.01$ it says something only for horizons below $1/\epsilon = 100$ steps. The number shows the scale of a worst-case bound, not the degradation to expect: the theorem assumes a finite, undiscounted horizon, a 0–1 disagreement rate measured on the expert's own states, and nothing about the dynamics, so it must cover the case where every mistake is unrecoverable. The bound is loose in practice, but the trend is real.
 
 ### Intuition: The Snowball
 
@@ -251,7 +251,7 @@ The figure below makes the snowball concrete (`code/chapter1_5_8_figures.py`). A
 
 The book uses one running example throughout: a continuous asphalt coating line, where operators adjust heating and filler feed to keep temperature, filler fraction and viscosity on target. The companion code models it as a small toy environment, `ThermalProcessEnv`, which Chapters 3–9 reuse; Chapter 10 replaces it with a richer five-variable version. For such a process, with state variables (filler%, temperature, viscosity) and a 30-minute horizon, BC has specific failure modes:
 
-**Multi-modal behavior.** Human operators make different decisions in the same state depending on context not captured in the state vector (upcoming order, maintenance schedule, fatigue). BC averages over these modes, learning a policy that is suboptimal in all of them.
+**Multi-modal behavior.** Human operators make different decisions in the same state depending on context not captured in the state vector (upcoming order, maintenance schedule, fatigue). BC trained with squared error averages over these modes, and the average can be bad in all of them.
 
 **Coverage gaps.** Operators rarely explore edge cases. If a disturbance drives the process outside the normal operating band, BC has no training data for those states, and its actions there are unreliable.
 
@@ -288,7 +288,7 @@ All of these variants still need the policy running on the plant under supervisi
 |---|---|
 | Data required | Transitions $(s, a)$ – no rewards needed |
 | Training objective | Supervised imitation (MSE or NLL) |
-| Horizon scaling | $\mathcal{O}(H^2)$ error growth |
+| Horizon scaling | $\mathcal{O}(H^2)$ worst-case bound |
 | OOD handling | None – fails silently on unseen states |
 | Reward optimization | No – copies behavior, not objectives |
 | Implementation complexity | Low |

@@ -231,7 +231,7 @@
 - $H$ is the task horizon (number of steps)
 - $C$ is the bound on the per-step cost (costs in $[0, C]$); no smoothness of the dynamics is assumed – a single mistake can lead anywhere, which is exactly why errors compound
 - The bound grows as $\mathcal{O}(H^2)$</p>
-<p><strong>The $H^2$ term is the problem.</strong> For a 30-minute prediction horizon at 10-second intervals, $H = 180$. Even tiny per-step error $\epsilon = 0.01$ produces a bound of $0.01 \times 180^2 = 324$. The number shows the scale of a worst-case bound, not the degradation to expect: the theorem assumes a finite, undiscounted horizon, a 0–1 disagreement rate measured on the expert's own states, and nothing about the dynamics, so it must cover the case where every mistake is unrecoverable. The bound is loose in practice, but the trend is real.</p>
+<p><strong>The $H^2$ term is the problem.</strong> For a 30-minute prediction horizon at 10-second intervals, $H = 180$. Even tiny per-step error $\epsilon = 0.01$ produces a bound of $0.01 \times 180^2 = 324$ in units of $C$. No policy can lose more than $HC = 180\,C$ here, so the bound is already vacuous: with $\epsilon = 0.01$ it says something only for horizons below $1/\epsilon = 100$ steps. The number shows the scale of a worst-case bound, not the degradation to expect: the theorem assumes a finite, undiscounted horizon, a 0–1 disagreement rate measured on the expert's own states, and nothing about the dynamics, so it must cover the case where every mistake is unrecoverable. The bound is loose in practice, but the trend is real.</p>
 <h3>Intuition: The Snowball</h3>
 <p>Imagine a car following a road. BC trains the steering policy on expert demonstrations. If the policy makes a small error and drifts slightly off-center, it now faces a state the expert never demonstrated – slightly off-road. Its predictions there are unreliable, causing a bigger correction error, drifting further, until the car leaves the road entirely.</p>
 <p>This is called <strong>covariate shift</strong>: the input distribution at test time doesn't match training time.</p>
@@ -246,7 +246,7 @@ Testing:   s₁ → s₂' → s₃''  (small errors → unseen states → larger
 <hr />
 <h2>Practical Limitations for Industrial Processes</h2>
 <p>The book uses one running example throughout: a continuous asphalt coating line, where operators adjust heating and filler feed to keep temperature, filler fraction and viscosity on target. The companion code models it as a small toy environment, <code>ThermalProcessEnv</code>, which Chapters 3–9 reuse; Chapter 10 replaces it with a richer five-variable version. For such a process, with state variables (filler%, temperature, viscosity) and a 30-minute horizon, BC has specific failure modes:</p>
-<p><strong>Multi-modal behavior.</strong> Human operators make different decisions in the same state depending on context not captured in the state vector (upcoming order, maintenance schedule, fatigue). BC averages over these modes, learning a policy that is suboptimal in all of them.</p>
+<p><strong>Multi-modal behavior.</strong> Human operators make different decisions in the same state depending on context not captured in the state vector (upcoming order, maintenance schedule, fatigue). BC trained with squared error averages over these modes, and the average can be bad in all of them.</p>
 <p><strong>Coverage gaps.</strong> Operators rarely explore edge cases. If a disturbance drives the process outside the normal operating band, BC has no training data for those states, and its actions there are unreliable.</p>
 <p><strong>No reward awareness.</strong> BC copies what the operator <em>did</em>, not what they <em>should have done</em>. If the historical data contains suboptimal decisions (manual corrections, conservative setpoints), BC faithfully imitates those mistakes.</p>
 <p><strong>No counterfactual reasoning.</strong> BC cannot answer "what would happen if RPM were 20% higher?" It predicts the action, not the outcome.</p>
@@ -286,7 +286,7 @@ Testing:   s₁ → s₂' → s₃''  (small errors → unseen states → larger
 </tr>
 <tr>
 <td>Horizon scaling</td>
-<td>$\mathcal{O}(H^2)$ error growth</td>
+<td>$\mathcal{O}(H^2)$ worst-case bound</td>
 </tr>
 <tr>
 <td>OOD handling</td>
