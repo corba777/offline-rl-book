@@ -585,7 +585,7 @@ This is a **rapidly moving** research area, not a settled production stack. Most
 
 When those conditions fail, invest in **logging**, **BC baselines**, and **OPE** before value-based offline RL.
 
-See the [Appendix: Algorithm Selection Guide](/offline-rl-book/en/appendix.html) for classical method anchors. [Chapter 13](/offline-rl-book/en/chapter13.html) concludes the book.
+See the [Appendix: Algorithm Selection Guide](/offline-rl-book/en/appendix.html) for classical method anchors. <!-- full-edition: A verifier can tell us that a tool call failed. How much should that failure cost? [Chapter {ch:offline-irl}](/offline-rl-book/en/offline-irl.html) asks what the choices in a log can say about such a price. --> [Chapter 13](/offline-rl-book/en/chapter13.html) concludes the book.
 
 ---
 

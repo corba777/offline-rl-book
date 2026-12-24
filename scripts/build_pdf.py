@@ -82,6 +82,21 @@ RIGHTS_EXTRAS = {"en": "Original text and figures: CC BY 4.0. Additions of the f
                  "ru": "Исходный текст и рисунки: CC BY 4.0. Дополнения полной версии: все права защищены."}
 
 
+# "About this book" names the added chapters in the full edition only.
+ABOUT_PUBLIC = {"en": "explaining\ndecisions, and LLM agents.", "ru": "объяснимости решений и LLM-агентам."}
+ABOUT_EXTRAS = {"en": "explaining\ndecisions, LLM agents, and what operators' logs can and cannot say about the\nreward.",
+                "ru": "объяснимости решений, LLM-агентам и тому, что логи операторов могут и чего не\nмогут сказать о награде."}
+
+
+def title_source(lang):
+    text = (HERE / LANG[lang]["title_tex"]).read_text(encoding="utf-8")
+    if EXTRAS is None:
+        return text
+    if ABOUT_PUBLIC[lang] not in text:
+        sys.exit("the list of chapters was not found in the abstract")
+    return text.replace(ABOUT_PUBLIC[lang], ABOUT_EXTRAS[lang])
+
+
 def license_line(text, lang):
     if EXTRAS is None:
         return text
@@ -107,11 +122,11 @@ def read_chapter(path, lang):
     """Text of a chapter with the inserts; in the full edition, with its chapter numbers."""
     text = insert_extras(path.read_text(encoding="utf-8"), lang)
     if EXTRAS is None:
-        return text
+        return full_edition.public_text(text)
     if path.name in {e["file"] for e in full_edition.ADDED}:
         full_edition.check_heading(path.name, text)
         return text
-    return full_edition.renumber(text)
+    return full_edition.full_text(text)
 
 
 def insert_extras(text, lang):
@@ -167,6 +182,31 @@ def flatten_png(path):
     flat.save(path, dpi=(300, 300))
 
 
+# English has no simple rule for breaking words; these are the long ones in the tables that need it.
+EN_BREAKS = {w.replace("-", ""): w.replace("-", "\u00ad") for w in """
+    tran-si-tions per-cen-tile Me-di-an op-er-a-tor plan-ning Ex-plains Re-ward re-ward Train-ing weight-ed
+    fea-tures Fea-tures ac-tu-a-tor Ab-so-lute In-ter-lock in-ter-lock Can-di-date Some-times like-li-hood
+    Log-like-li-hood log-like-li-hood Es-ti-mat-ed Dy-nam-ics rep-e-ti-tions ac-tion Ran-dom""".split()}
+
+
+def hyphenate(row):
+    """Soft hyphens in the long words of a table row, so that a phone can break them:
+    several readers have no hyphenation and cut off a table that does not fit."""
+    any_, vowel, cons = "[а-яё]", "[аеёиоуыэюя]", "[бвгджзклмнпрстфхцчшщ]"
+    rules = [f"([йьъ])({any_}{{2}})", f"({vowel})({vowel}{any_})", f"({vowel}{cons})({cons}{vowel})",
+             f"({cons}{vowel})({cons}{vowel})", f"({vowel}{cons})({cons}{{2}}{vowel})"]
+    def word(m):
+        w = m.group(0)
+        for rule in rules:
+            w = re.sub(rule, "\\1\u00ad\\2", re.sub(rule, "\\1\u00ad\\2", w, flags=re.I), flags=re.I)
+        return re.sub(r"^(.)\u00ad|\u00ad(.)$", r"\1\2", w)
+    parts = re.split(r"(\$[^$]*\$|`[^`]*`|\]\([^)]*\))", row)
+    def soften(p):
+        p = re.sub(r"[А-Яа-яЁё]{7,}", word, p)
+        return re.sub(r"[A-Za-z]{6,}", lambda m: EN_BREAKS.get(m.group(0), m.group(0)), p)
+    return "".join(p if i % 2 else soften(p) for i, p in enumerate(parts))
+
+
 def preprocess(text, figdir, anchor, epub=False, raster_svg=False, lang="en"):
     """Turn one chapter's Markdown into pandoc-friendly Markdown for LaTeX (or EPUB).
     raster_svg: diagrams as 300 dpi PNGs instead of vector PDFs (see build_pdf)."""
@@ -201,6 +241,9 @@ def preprocess(text, figdir, anchor, epub=False, raster_svg=False, lang="en"):
         parts = re.split(r"(```.*?```|`[^`\n]*`)", text, flags=re.S)
         text = "".join(p if i % 2 else mathml_safe(p) for i, p in enumerate(parts))
 
+        text = "".join(p if i % 2 else re.sub(r"^\|.*$", lambda m: hyphenate(m.group(0)), p, flags=re.M)
+                       for i, p in enumerate(re.split(r"(```.*?```)", text, flags=re.S)))
+
     def figure(m):
         alt, path = m.group(1), m.group(2)
         # A figure of the extras (an extra chapter or an insert) lives in the extras repo.
@@ -227,12 +270,13 @@ def preprocess(text, figdir, anchor, epub=False, raster_svg=False, lang="en"):
 
     text = re.sub(r"!\[([^\]]*)\]\((\.\./figures/[^)]+)\)", figure, text)
     # Links to other chapters jump inside the PDF; other site links stay absolute.
-    text = re.sub(rf"\]\(/offline-rl-book/{lang}/((?:chapter\d+|appendix(?:_[bc])?))\.html(?:#[^)]*)?\)",
+    text = re.sub(rf"\]\(/offline-rl-book/{lang}/((?:chapter\d+|appendix(?:_[bc])?{ADDED_STEMS}))\.html(?:#[^)]*)?\)",
                   lambda m: f"](#{chapter_id(m.group(1) + '.md')})", text)
     text = re.sub(r"\]\((/offline-rl-book/[^)]*)\)", lambda m: f"]({SITE}{m.group(1)})", text)
     return text
 
 
+ADDED_STEMS = "".join("|" + re.escape(Path(e["file"]).stem) for e in full_edition.ADDED)
 COVERS = ROOT / "figures" / "readme"
 
 
@@ -326,7 +370,7 @@ def build_pdf(out, tex_only=False, cover=False, raster_svg=False, lang="en", boo
 
     version, commit = edition()
     date = L["date"](datetime.date.today())
-    title = license_line((HERE / L["title_tex"]).read_text(), lang).replace("$date$", date).replace("$commit$", commit) \
+    title = license_line(title_source(lang), lang).replace("$date$", date).replace("$commit$", commit) \
         .replace("$version$", version)
     (out / "title.tex").write_text(title)
     (out / "preamble.tex").write_text((HERE / "preamble.tex").read_text()
@@ -436,7 +480,7 @@ def build_pdf(out, tex_only=False, cover=False, raster_svg=False, lang="en", boo
 
 def about_text(lang="en"):
     """The abstract on the PDF's title page, as plain text: one source for both formats."""
-    tex = (HERE / LANG[lang]["title_tex"]).read_text(encoding="utf-8")
+    tex = title_source(lang)
     body = re.search(r"\\begin\{quote\}(.*?)\\end\{quote\}", tex, flags=re.S).group(1)
     paras = [" ".join(p.split()) for p in re.split(r"\n\s*\n", body) if p.strip()]
     return "\n\n".join(paras).replace("~--", "\u00a0–").replace("--", "–")

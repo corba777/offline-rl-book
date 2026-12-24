@@ -248,7 +248,7 @@ def convert_file(md_path, out_path, extras=None, extra_chapter=False):
     if extra_chapter:
         full_edition.check_heading(md_path.name, text)
     else:
-        text = full_edition.renumber(text)
+        text = full_edition.full_text(text)
     fm, body = parse_front_matter(text)
     title = fm.get("title", "Chapter")
     lang = fm.get("lang", "en")

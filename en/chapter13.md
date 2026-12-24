@@ -24,7 +24,7 @@ In Chapter 1 we started with a question: can a sequential decision-making agent 
 
 The caveats are not engineering details. They are structural features of the offline learning problem: the extrapolation gap between what the data covers and what the policy needs to evaluate, the distribution shift between the behavior policy and any better policy, and the fundamental impossibility of testing a policy in the very regions where it is most likely to fail. Every algorithm in this book is a different answer to the same underlying challenge.
 
-**Behavioral cloning** (Chapter 1) answers it by ignoring it: clone the behavior policy and stay exactly where the data is. This works when the behavior policy is good and fails catastrophically when it is not – the compounding error problem. BC is not a bad algorithm; it is an honest one that makes no promises beyond the data it saw.
+**Behavioral cloning** (Chapter 1) answers it by ignoring it: copy what the operator did in the states the operator visited. The copy takes over the operator's habits, good and bad, and makes small mistakes of its own. They add up and carry it into states the log does not show, where it has nothing to imitate – the compounding error problem. BC is not a bad algorithm; it is an honest one that makes no promises beyond the data it saw.
 
 **Off-policy evaluation** (Chapter 3) supplies the yardstick every later chapter relies on: an estimate of a candidate policy's value from logs alone, with its own coverage limits.
 
@@ -41,6 +41,8 @@ The caveats are not engineering details. They are structural features of the off
 **Explainability** (Chapter 11) makes these policies auditable: SHAP attributions for the critic, the actor and the dynamics model show what each component relies on, and consistency checks catch physically implausible models before deployment.
 
 **Tool-using LLM agents** (Chapter 12) carry the same framing over to multi-turn agent traces. States are messier and rewards sparser, and the first prerequisite is infrastructure: replayable logs, verifiers and an explicit evaluation contract.
+
+<!-- book-insert: ch13-irl-summary -->
 
 ---
 
@@ -80,7 +82,9 @@ This section names what the field has not solved.
 
 **Distribution shift at deployment.** Every offline RL algorithm trains a policy $\pi$ assuming the deployed environment matches the training environment. When the process changes – equipment wears, feed composition shifts, ambient conditions differ – the offline-trained policy has no mechanism to detect or adapt. The theoretical guarantees from Chapters 4–9 hold only as long as the test distribution resembles the training distribution. In practice, this is a calendar question: how long until the gap becomes dangerous?
 
-**Reward specification.** Every algorithm in this book assumed the reward function is given. In many industrial settings it is not. Operators have intuitions about what good control looks like, but translating those intuitions into a scalar reward function that correctly weights competing objectives – product quality, energy efficiency, throughput, safety – is a non-trivial engineering task. A misspecified reward produces a policy that optimizes the wrong thing, often in ways that are only apparent after deployment.
+**Reward specification.** Apart from behavioral cloning, the algorithms in this book assumed that the reward function is given. In many industrial settings it is not. Operators have intuitions about what good control looks like, but translating those intuitions into a scalar reward function that correctly weights competing objectives – product quality, energy efficiency, throughput, safety – is a non-trivial engineering task. A misspecified reward produces a policy that optimizes the wrong thing, often in ways that are only apparent after deployment.
+
+<!-- book-insert: ch13-irl-reward -->
 
 **Uncertainty quantification.** Ensemble-based uncertainty (Chapters 8–9) measures epistemic uncertainty about the dynamics model. It does not measure uncertainty about the reward, the constraint specification, or the value of the offline policy itself. A policy with high ensemble-estimated uncertainty in its rollouts may still be perfectly safe if the physical constraints are conservative enough. Conversely, a policy with low uncertainty may violate constraints that were never represented in the training data. Calibrated uncertainty about the whole pipeline remains an open problem.
 
@@ -213,7 +217,7 @@ Formal verification of neural network policies – proving that a policy satisfi
 
 The reward specification problem – arguably the hardest unsolved problem in applied offline RL – may be approachable through large language models. Rather than asking an engineer to write a reward function from scratch, one can ask an LLM to translate a natural language description of good control behavior into a mathematical reward function, verify it against example trajectories, and iteratively refine it based on policy performance.
 
-**EUREKA** (Ma et al., 2023) demonstrates this loop: GPT-4 generates reward functions for robotic manipulation tasks, evaluates them on rollouts, and self-improves them over iterations, and outperforms expert-written rewards on most of the tasks studied – 83% in the paper, which describes the result as human-level reward design. Adapting this approach to industrial process control – where the desired behavior is articulable but hard to formalize – is a natural and near-term direction.
+**EUREKA** (Ma et al., 2023) demonstrates this loop: GPT-4 generates reward functions for robotic manipulation tasks, evaluates them on rollouts, and self-improves them over iterations, and outperforms expert-written rewards on most of the tasks studied – 83% in the paper, which describes the result as human-level reward design. Adapting this approach to industrial process control – where the desired behavior is articulable but hard to formalize – is a natural and near-term direction. <!-- full-edition: A reward written by an LLM is still a hypothesis: test it with the questions of Chapter {ch:offline-irl}, like one written by hand. -->
 
 ---
 

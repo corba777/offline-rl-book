@@ -8,6 +8,11 @@ references such as "Chapter 13", "Chapters 3 and 13" or "глава 13". File na
 URLs do not change. Added chapters are written with their full-edition number;
 passages in the private inserts/ use the public numbers, like the text around them.
 
+Two marks help the text point at the added chapters:
+    <!-- full-edition: TEXT -->   in public Markdown: TEXT appears in the full edition only.
+                                  For signposts; new material belongs in the private inserts.
+    {ch:offline-irl}              in such a TEXT or in an insert: the number of an added chapter.
+
 The list is public because CI has to reproduce the website's numbers without access
 to the private repository.
 """
@@ -29,6 +34,21 @@ def order():
 
 NUMBER = {name: i for i, name in enumerate(order(), start=1)}
 _REF = re.compile(r"\b((?:Chapters?|Ch\.|Глав[а-я]*|Гл\.)\s+)(\d+(?:(?:\s*[–,]\s*|,?\s+(?:and|or|to|и|или)\s+)\d+)*)(?![\d.]*\d)", re.I)
+
+
+_NOTE = re.compile(r"( ?)<!-- full-edition: (.*?) -->", re.S)
+_TOKEN = re.compile(r"\{ch:([\w-]+)\}")
+
+
+def public_text(text):
+    """A public chapter as the free PDF prints it: without the full-edition notes."""
+    return _NOTE.sub("", text)
+
+
+def full_text(text):
+    """A public chapter, with its inserts, as the full edition prints it."""
+    text = renumber(_NOTE.sub(r"\1\2", text))
+    return _TOKEN.sub(lambda m: str(NUMBER[m.group(1) + ".md"]), text)
 
 
 def renumber(text):

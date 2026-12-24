@@ -388,6 +388,14 @@ Body (Safe Offline RL): "**Conservative Safety Critics** (Le Cleac'h et al., 202
 
 ---
 
+## ✅ AI. Conclusion – what behavioral cloning promises, who needs a reward *(fixed)*
+
+**Was:** behavioral cloning "stay[s] exactly where the data is"; "every algorithm in this book assumed the reward function is given".
+
+**Now (EN + RU):** the clone copies the operator in the states the operator visited, and its small mistakes can carry it into states the log does not show (Chapter 1). The reward was assumed given by every algorithm except behavioral cloning, which uses none.
+
+---
+
 ## ✅ Batch fix (review pass, 2026-06)
 
 | Item | Fix applied |

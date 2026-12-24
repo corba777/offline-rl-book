@@ -585,7 +585,7 @@ Single-agent offline RL не решает три задачи, которые з
 
 Если эти условия не выполняются, вкладывайтесь сначала в **логирование**, **BC baselines** и **OPE**, а уже потом в value-based offline RL.
 
-Классические методы и ориентиры по их выбору собраны в [Приложении](/offline-rl-book/ru/appendix.html). [Глава 13](/offline-rl-book/ru/chapter13.html) завершает книгу.
+Классические методы и ориентиры по их выбору собраны в [Приложении](/offline-rl-book/ru/appendix.html). <!-- full-edition: Verifier скажет, что вызов инструмента закончился ошибкой. А какой штраф за неё назначить? Что о такой цене можно узнать по решениям из лога, разбирает [глава {ch:offline-irl}](/offline-rl-book/ru/offline-irl.html). --> [Глава 13](/offline-rl-book/ru/chapter13.html) завершает книгу.
 
 ---
 
