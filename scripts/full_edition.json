@@ -1,5 +1,8 @@
 {"chapters": [
   {"file": "offline-irl.md", "after": "chapter12.md",
    "en": "Reward Design and Offline Inverse RL",
-   "ru": "Проектирование награды и offline inverse RL"}
+   "ru": "Проектирование награды и offline inverse RL"},
+  {"file": "offline-marl.md", "after": "chapter12.md",
+   "en": "Offline RL for Several Agents",
+   "ru": "Offline RL для нескольких агентов"}
 ]}

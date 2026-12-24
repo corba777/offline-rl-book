@@ -44,6 +44,8 @@ permalink: "/offline-rl-book/ru/chapter13/"
 
 <!-- book-insert: ch13-irl-summary -->
 
+<!-- book-insert: ch13-marl-summary -->
+
 ---
 
 ## Когда не стоит использовать Offline RL

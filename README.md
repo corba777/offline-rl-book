@@ -10,7 +10,7 @@
 <p align="center"><em>The central problem of the book in one picture: trained on a fixed dataset, naive Q-learning overestimates actions it has never seen; CQL keeps those values below the truth. – <a href="https://corba777.github.io/offline-rl-book/en/chapter4.html">Chapter 4</a></em></p>
 
 <p align="center">
-  <b>Fourteen chapters in English and Russian, each built as idea → formalization → code → limitations.</b><br/>
+  <b>Fifteen chapters in English and Russian, each built as idea → formalization → code → limitations.</b><br/>
   Every chapter script runs in CI; the case-study numbers in Chapters 10–12 are the output of those scripts.
 </p>
 
@@ -60,7 +60,8 @@ Created and maintained by **Artem Zvyagintsev**. These are practical notes, not 
 | 11 | Explainability in Offline RL | [read](https://corba777.github.io/offline-rl-book/en/chapter11.html) | [читать](https://corba777.github.io/offline-rl-book/ru/chapter11.html) | [`chapter11.py`](code/chapter11.py) |
 | 12 | Offline RL for Tool-Using LLM Agents | [read](https://corba777.github.io/offline-rl-book/en/chapter12.html) | [читать](https://corba777.github.io/offline-rl-book/ru/chapter12.html) | [`agentic_offline_rl_toy.py`](code/agentic_offline_rl_toy.py) |
 | 13 | Reward Design and Offline Inverse RL ¹ | [read](https://corba777.github.io/offline-rl-book/en/offline-irl.html) | [читать](https://corba777.github.io/offline-rl-book/ru/offline-irl.html) | [`ch13_irl_dosing.py`](code/ch13_irl_dosing.py) |
-| 14 | Conclusion and Future Directions ² | [read](https://corba777.github.io/offline-rl-book/en/chapter13.html) | [читать](https://corba777.github.io/offline-rl-book/ru/chapter13.html) | – |
+| 14 | Offline RL for Several Agents ¹ | [read](https://corba777.github.io/offline-rl-book/en/offline-marl.html) | [читать](https://corba777.github.io/offline-rl-book/ru/offline-marl.html) | [`ch14_offline_marl.py`](code/ch14_offline_marl.py) |
+| 15 | Conclusion and Future Directions ² | [read](https://corba777.github.io/offline-rl-book/en/chapter13.html) | [читать](https://corba777.github.io/offline-rl-book/ru/chapter13.html) | – |
 | App. A | Algorithm Selection Guide | [read](https://corba777.github.io/offline-rl-book/en/appendix.html) | [читать](https://corba777.github.io/offline-rl-book/ru/appendix.html) | – |
 | App. B | Statistical Inference for Offline RL Experiments | [read](https://corba777.github.io/offline-rl-book/en/appendix_b.html) | [читать](https://corba777.github.io/offline-rl-book/ru/appendix_b.html) | [`rl_stats.py`](code/rl_stats.py) |
 | App. C | Experimental Design and Validation in Offline RL | [read](https://corba777.github.io/offline-rl-book/en/appendix_c.html) | [читать](https://corba777.github.io/offline-rl-book/ru/appendix_c.html) | [`rl_stats.py`](code/rl_stats.py) |
@@ -125,6 +126,7 @@ GitHub Actions runs both on every push, checks that the chapter HTML was rebuilt
 │   ├── chapter10.py, chapter11.py, chapter11_toy_figures.py, chapter11_causal_toy.py
 │   ├── agentic_offline_rl_toy.py
 │   ├── ch13_irl_dosing.py                               # offline IRL on a synthetic plant
+│   ├── ch14_offline_marl.py                             # offline MARL on a two-station line
 │   ├── chapter1_5_8_figures.py, chapter2_4_figures.py   # figure generators
 │   ├── test_*.py                                         # unit tests
 │   └── results/                                          # saved benchmark results

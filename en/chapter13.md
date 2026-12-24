@@ -44,6 +44,8 @@ The caveats are not engineering details. They are structural features of the off
 
 <!-- book-insert: ch13-irl-summary -->
 
+<!-- book-insert: ch13-marl-summary -->
+
 ---
 
 ## When Not to Use Offline RL

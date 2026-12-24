@@ -363,7 +363,7 @@ The consistency checks – the Q-policy rank comparison and the physics sign tes
 
 SHAP-based explainability does not replace evaluation (the DA and violation-rate metrics of Chapter 10), constraint enforcement (Chapter 9) or careful dynamics modeling (Chapter 8). It is a transparency layer that makes those components auditable.
 
-Chapter 12 carries the offline RL toolkit over to tool-using LLM agents, where states are contexts and actions are tool calls. <!-- full-edition: Chapter {ch:offline-irl} asks where the reward comes from and what the logs can say about it. --> Chapter 13 then closes the book with a broader view: what the field has achieved, where it is heading, and the open problems that remain.
+Chapter 12 carries the offline RL toolkit over to tool-using LLM agents, where states are contexts and actions are tool calls. <!-- full-edition: Chapter {ch:offline-irl} asks where the reward comes from and what the logs can say about it, and Chapter {ch:offline-marl} asks what changes when several agents act at once. --> Chapter 13 then closes the book with a broader view: what the field has achieved, where it is heading, and the open problems that remain.
 
 ---
 

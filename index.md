@@ -100,8 +100,14 @@ Each chapter: **idea → formalization → code → limitations**.
     </a>
   </li>
   <li>
+    <a href="/offline-rl-book/en/offline-marl.html">
+      <span><span class="ch-num">Ch 14</span>Offline RL for Several Agents</span>
+      <span class="ch-status ready">ready</span>
+    </a>
+  </li>
+  <li>
     <a href="/offline-rl-book/en/chapter13.html">
-      <span><span class="ch-num">Ch 14</span>Conclusion and Future Directions</span>
+      <span><span class="ch-num">Ch 15</span>Conclusion and Future Directions</span>
       <span class="ch-status ready">ready</span>
     </a>
   </li>

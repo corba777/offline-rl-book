@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Chapter 14: Offline RL for Several Agents</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,300;0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>MathJax={tex:{inlineMath:[['$','$']],displayMath:[['$$','$$']],processEscapes:false},options:{skipHtmlTags:['script','noscript','style','textarea','pre']}}</script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js" async></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+  <script>document.addEventListener('DOMContentLoaded',()=>hljs.highlightAll())</script>
+  <style>
+    :root{--text:#1a1a2e;--text-light:#555570;--bg:#fafaf8;--bg-code:#f4f4f0;--accent:#2563eb;--border:#e2e2dc;--serif:'Source Serif 4',Georgia,serif;--sans:'Inter',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;--max-width:720px}
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html{font-size:18px;scroll-behavior:smooth}
+    body{font-family:var(--serif);background:var(--bg);color:var(--text);line-height:1.75;padding:0 1rem}
+    .site-header{border-bottom:1px solid var(--border);padding:1.2rem 0;margin-bottom:3rem}
+    .site-header-inner{max-width:var(--max-width);margin:0 auto;display:flex;justify-content:space-between;align-items:center}
+    .site-title{font-family:var(--sans);font-weight:600;font-size:0.95rem;color:var(--text);text-decoration:none}
+    .lang-switch{font-family:var(--sans);font-size:0.82rem;color:var(--text-light);text-decoration:none;border:1px solid var(--border);padding:0.25rem 0.65rem;border-radius:4px}
+    .lang-switch:hover{border-color:var(--accent);color:var(--accent)}
+    main{max-width:var(--max-width);margin:0 auto 6rem}
+    main img{display:block;max-width:100%;height:auto;margin:1.5rem auto}
+    h1{font-size:2rem;font-weight:600;line-height:1.25;letter-spacing:-0.02em;margin-bottom:1rem}
+    h2{font-family:var(--sans);font-size:1.15rem;font-weight:600;margin:3rem 0 0.75rem;padding-bottom:0.4rem;border-bottom:1px solid var(--border)}
+    h3{font-family:var(--sans);font-size:1rem;font-weight:600;margin:2rem 0 0.5rem}
+    p{margin-bottom:1.2rem}
+    strong{font-weight:600}
+    em{font-style:italic}
+    a{color:var(--accent);text-underline-offset:2px}
+    blockquote{border-left:3px solid var(--accent);margin:2rem 0;padding:0.75rem 0 0.75rem 1.5rem;color:var(--text-light);font-style:italic}
+    blockquote p{margin:0}
+    code{font-family:var(--mono);font-size:0.84em;background:var(--bg-code);padding:0.15em 0.35em;border-radius:3px;border:1px solid var(--border)}
+    pre{background:var(--bg-code)!important;border:1px solid var(--border);border-radius:6px;padding:1.25rem 1.5rem;overflow-x:auto;margin:1.5rem 0 2rem;font-size:0.82rem;line-height:1.6}
+    pre code{background:none;border:none;padding:0;font-size:inherit}
+    table{width:100%;border-collapse:collapse;font-family:var(--sans);font-size:0.88rem;margin:1.5rem 0 2rem}
+    th{background:var(--bg-code);font-weight:600;text-align:left;padding:0.6rem 1rem;border-bottom:2px solid var(--border)}
+    td{padding:0.55rem 1rem;border-bottom:1px solid var(--border)}
+    hr{border:none;border-top:1px solid var(--border);margin:2rem 0}
+    .chapter-nav{display:flex;justify-content:space-between;margin-top:4rem;padding-top:2rem;border-top:1px solid var(--border);font-family:var(--sans);font-size:0.85rem}
+    .chapter-nav a{color:var(--text-light);text-decoration:none;display:flex;flex-direction:column;gap:0.2rem;max-width:45%}
+    .chapter-nav a:hover{color:var(--accent)}
+    .nav-label{font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em}
+    .nav-title{font-weight:500}
+    .next{text-align:right;margin-left:auto}
+    .site-footer{border-top:1px solid var(--border);padding:2rem 0;text-align:center;font-family:var(--sans);font-size:0.8rem;color:var(--text-light)}
+    .site-footer a{color:var(--accent)}
+    .added{border-left:2px solid var(--border);padding-left:1.25rem;margin:1.5rem 0}
+    .added-note{font-family:var(--sans);font-size:0.72rem;color:var(--text-light);margin:0}
+    @media(max-width:600px){html{font-size:16px}h1{font-size:1.6rem}pre{font-size:0.78rem;padding:1rem}}
+  </style>
+</head>
+<body>
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="site-title" href="/offline-rl-book/">Offline RL</a>
+    <a class="lang-switch" href="/offline-rl-book/ru/offline-marl.html">Русский</a>
+  </div>
+</header>
+<main>
+<h1>Chapter 14: Offline RL for Several Agents</h1>
+<blockquote>
+<p><em>"Both operators were right. They were right on different shifts."</em></p>
+</blockquote>
+<hr />
+<h2>Two Shifts, One Line</h2>
+<p>A coating line has two stations. The first sets the filler dose, the second sets the line speed. The web is pulled through a bath, so both settings make the coating thicker: filler makes the liquid more viscous, and a faster web drags more of it along. The day shift likes a high dose on a slow line. The night shift runs a low dose on a fast one. Both ways give good product, and the logs of a year contain plenty of both.</p>
+<p>Now train one policy for each station on those logs. The first learns that a high dose is fine and a low dose is fine. The second learns the same about the speed. Each has learned exactly what its operators did. On Monday the first station picks the high dose, the second picks the high speed, and the coating comes out too thick.</p>
+<p>Nobody made a mistake that a single-agent method could notice. Both actions are well supported by the data, and both earned a high reward every time they were logged with their usual partner. What went wrong is the pair.</p>
+<p>Chapter 12 met this problem among tool-using agents and named its three parts: coverage of joint actions, credit across agents, and conventions. This chapter works them out on a plant small enough to compute everything exactly. Along the way we will find a method that gets <em>worse</em> with more data, and a number that warns of the trouble before any training.</p>
+<hr />
+<h2>The Setting</h2>
+<p>Two or more agents act at the same moment. At state $s$ agent $i$ picks $a^i$, and the next state and the reward depend on the whole tuple $\mathbf{a} = (a^1, \dots, a^N)$. If everyone shares one reward, the task is <em>cooperative</em>; most plants and most teams of LLM agents belong here. If the agents see only parts of the state, the model is a Dec-POMDP, and even planning with a known model becomes very hard (Kochenderfer, Wheeler and Wray, 2022, Chapter 27). We keep the state visible to everyone. The difficulties below do not need partial observability, and partial observability only adds to them.</p>
+<p>If the agents have nothing in common beyond the state, each draws its own action, and the policy of the team is a product:</p>
+<p><div class="math-display">$$\pi(\mathbf{a} \mid s) = \prod_{i=1}^{N} \pi^i(a^i \mid s).$$</div></p>
+<p>Training may use everything in the logs, including what the other agents did. This arrangement is called <em>centralized training with decentralized execution</em>. The product is a real restriction. The logging policy $\beta(\mathbf{a} \mid s)$ usually does not have this form, even if every operator acted alone, because the log mixes shifts, recipes and seasons. There is a way around the restriction that still lets every agent act alone: give all of them the same signal to condition on. We will need it soon.</p>
+<h3>The Example in Numbers</h3>
+<blockquote>
+<p>📄 Full code: <a href="https://github.com/corba777/offline-rl-book/blob/main/code/ch14_offline_marl.py"><code>ch14_offline_marl.py</code></a>. It runs in a minute or two and produces the tables of this chapter.</p>
+</blockquote>
+<p>The state is the thickness deviation $d \in \{-4, \dots, 4\}$, out of spec when $|d| \ge 3$. Both stations see it. The dose $a$ and the speed $b$ take the values 0, 1, 2 and are chosen simultaneously. They have to balance: the next deviation is centered at $0.7\,d + 0.9\,(a + b - 2)$, with a Gaussian of width 0.6 evaluated on the bins and normalized. A step out of spec costs 3. In spec, the reward is the value of the product made in that step. A slow line makes less, but a coating with more filler sells for more:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: center;">Speed 0</th>
+<th style="text-align: center;">Speed 1</th>
+<th style="text-align: center;">Speed 2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Dose 0</strong></td>
+<td style="text-align: center;">0.2</td>
+<td style="text-align: center;">0.5</td>
+<td style="text-align: center;"><strong>1.0</strong></td>
+</tr>
+<tr>
+<td><strong>Dose 1</strong></td>
+<td style="text-align: center;">0.5</td>
+<td style="text-align: center;">0.6</td>
+<td style="text-align: center;">0.8</td>
+</tr>
+<tr>
+<td><strong>Dose 2</strong></td>
+<td style="text-align: center;"><strong>1.0</strong></td>
+<td style="text-align: center;">0.8</td>
+<td style="text-align: center;">0.9</td>
+</tr>
+</tbody>
+</table>
+<p>The two conventions are in bold; medium settings suit neither product. When both settings are high, the coat is thicker than it needs to be, and the wasted material costs more than the extra output brings. Still, that pair earns 0.9 at once, and it pushes the thickness up. We will need that detail.</p>
+<p>A shift runs a whole episode of 50 steps and keeps to its convention, correcting a deviation of two bins or more at one of the stations. Each operator picks a random setting in 5% of the steps. Day and night are equally likely, and the log does not say which shift it was. We score policies as in Chapter 13, by the true discounted return ($\gamma = 0.95$) from $d = 0$: 0 for uniformly random settings, 1 for the best policy. A policy worse than random gets a negative score, and the score that a method predicts for itself can exceed 1. Shares of steps and averages are discounted like the return, so early steps count for more. Either shift scores 0.91.</p>
+<hr />
+<h2>What Cloning Loses</h2>
+<p>Clone each station separately, with as much data as you like. Around $d = 0$ each clone picks its high and its low setting about half of the time, independently of the other. In 41% of the steps both settings are high or both are low. The score is 0.27. A year of good work by two shifts has turned into a policy that neither of them would recognize.</p>
+<p><img alt="Shares of the nine pairs of dose and speed at zero deviation. In the log the two conventions take 47% each and mismatched pairs 3%. Two independent clones choose each of the four extreme pairs 24% of the time, so mismatched pairs take 48%" src="../figures/book-ch14/pairs_en.svg" /></p>
+<p><em>Pairs of settings at $d = 0$. Each station's own shares are the same in both panels.</em></p>
+<p>With more agents it gets worse quickly. If two conventions are equally common, the chance that $N$ independent clones all follow the same one is $2^{1-N}$: 50% for two agents, 25% for three, 6% for five.</p>
+<p>How much was lost can be written down exactly. For a state $s$, let $\beta^i$ be the marginals of the logging policy and let $I_\beta(s) = \mathrm{KL}\big(\beta \,\|\, \prod_i \beta^i\big)$. For two agents this is the <em>mutual information</em> between their actions, and for more it is called total correlation. It is zero when the logged actions are independent given $s$.</p>
+<p><strong>Proposition 14.1.</strong> For any decentralized policy $\pi = \prod_i \pi^i$ with $\pi^i(a^i \mid s) > 0$ wherever $\beta^i(a^i \mid s) > 0$,</p>
+<p><div class="math-display">$$\mathrm{KL}\big(\beta \,\|\, \pi\big) = I_\beta(s) + \sum_{i=1}^{N} \mathrm{KL}\big(\beta^i \,\|\, \pi^i\big).$$</div></p>
+<p><em>Proof.</em> Write $\log \frac{\beta}{\prod_i \pi^i} = \log \frac{\beta}{\prod_i \beta^i} + \sum_i \log \frac{\beta^i}{\pi^i}$ and take the expectation under $\beta$. The first term gives $I_\beta(s)$. In the $i$-th term of the sum only $a^i$ matters, and its distribution under $\beta$ is $\beta^i$. $\square$</p>
+<p>Behavioral cloning minimizes the left-hand side. The best it can do is to make every term of the sum zero, which is what cloning each agent separately does. What remains is $I_\beta$, and no amount of data, network size or training time removes it. The loss is in the form of the policy.</p>
+<h3>Measure It First</h3>
+<p>The quantity in Proposition 14.1 can be estimated from the log before any training. Within each state, or each cluster of similar states, count how often the pairs of actions occur and compare with the product of the marginals. In our logs the average over states is 0.53 nats. For two equally likely conventions without any noise it would be $\ln 2 \approx 0.69$.</p>
+<p>Now split the log by shift. Within one shift the estimate drops to 0.002. The stations were never reacting to each other. They were both following something the log forgot to write down.</p>
+<p>That tells us what to do. If the shift is recorded, clone each station <em>given the shift</em>, and at the start of an episode announce one shift to both stations. The clones are as independent as before, and the score is 0.91, the same as the operators'. A single column in the log has repaired per-station cloning. It can be a shift, a recipe number, a campaign, or the name of whoever was in charge. The column helps only if both stations are told the same value at run time.</p>
+<p>What if no such column was logged? Then we would like to know whether the operators had anything in common at all, and here it is easy to fool oneself. The natural test is to permute one station's settings among the steps with the same $d$ and see whether the estimate falls. We ran it on 400 simulated logs of each size where each station picked its habit by its own coin, with nothing shared. It reported coordination in 99.5% of them with 20 episodes per log, and in all of them with 200.</p>
+<p>There are two reasons. A habit lasts a whole shift, so 1,000 steps contain 20 independent choices, not 1,000. Shuffling whole episodes would take care of that. The second reason is worse. The thickness depends on <em>both</em> habits: if it is high, probably both settings are high. Once we condition on $d$, two operators who never spoke look related. When we compared station 1 with the habits station 2 showed in another episode, the test still raised a false alarm in 84% of the logs with 20 episodes and in all of those with 200.</p>
+<p>The test has to look at a moment when the operators could not yet have influenced each other through the line. Take the <em>first decision of every episode</em>, pair the first decision of station 1 in one episode with that of station 2 in another, and compare. False alarms fall to 3% with 20 episodes and 7% with 200, around the nominal 5%. When the shift really is shared, the test finds it in every one of our logs, even with 20 episodes. If episodes start in different states, permute only among similar starts; the 5% is then approximate.</p>
+<p>So these are two different questions. The mutual information given $d$ says how much of the logged behavior separate clones will lose, whatever the cause. The test on first decisions says whether the stations had something in common before the line could connect them. It does not say what. A shift, a recipe, a phone call before the start: that is a question for the people on the line.</p>
+<p>Neither number is a verdict on the reward. If every pair is a good one, losing the pairing costs nothing. And low information is not a certificate: the state clusters may be too coarse, or the agents may coordinate only in rare situations.</p>
+<h3>Averaging or Choosing</h3>
+<p>Not every form of imitation averages the conventions. Cloning minimizes $\mathrm{KL}(\beta \,\|\, \pi)$ and has to cover everything in the log. Turn the divergence around. At $d = 0$ the policy "always high dose, low speed" has $\mathrm{KL}(\pi \,\|\, \beta) = 0.76$, and the pair of independent clones has 0.99, because it keeps producing pairs that the log hardly contains. In this direction it is better to pick one convention than to mix the two. Many offline methods constrain the policy this way, and it helps here, provided that $\beta$ in the penalty is the <em>joint</em> logging policy.</p>
+<p>The simplest way to choose is to take the most frequent <em>pair</em> in each state. That scores 0.99, better than either shift, because it also drops the operators' random settings. Taking the most frequent setting of <em>each station</em> also has a median of 0.99, but for a less solid reason. Both stations count the same log, so usually the same shift wins at both. When the shares are close, exploration can tip one count and not the other, and the pair breaks. Depending on the size of the log, that left 2 to 4 of our 50 runs below 0.9, the worst of them at −0.19.</p>
+<hr />
+<h2>Learning Values Separately</h2>
+<p>Cloning ignores the reward. Perhaps the reward sorts things out: a mismatched pair makes bad product, so let every station learn a $Q$-function and avoid it.</p>
+<p>The cheapest approach is independent learning. Station 1 treats station 2 as part of its environment and learns $Q^1(d, a)$ from the log, and station 2 does the same with $b$. We also add the caution of the earlier chapters: a station may only use settings that were logged at least 10 times in that state. Rare states need an exception. With 1,000 steps no setting reaches 10 in about 4 of the 9 states; there we allow the most frequent ones, and in a state that was never logged, all of them. We solve the resulting Bellman equation exactly on the logged frequencies, so network training cannot be blamed for anything. The table shows medians over 50 logs of each size.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th style="text-align: center;">1,000 steps</th>
+<th style="text-align: center;">10,000</th>
+<th style="text-align: center;">100,000</th>
+<th style="text-align: center;">Mismatched steps</th>
+<th style="text-align: center;">Own forecast</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloning, each station</td>
+<td style="text-align: center;">0.29</td>
+<td style="text-align: center;">0.27</td>
+<td style="text-align: center;">0.27</td>
+<td style="text-align: center;">41%</td>
+<td style="text-align: center;">–</td>
+</tr>
+<tr>
+<td>Cloning, shift known</td>
+<td style="text-align: center;">0.91</td>
+<td style="text-align: center;">0.91</td>
+<td style="text-align: center;">0.91</td>
+<td style="text-align: center;">3%</td>
+<td style="text-align: center;">–</td>
+</tr>
+<tr>
+<td>Most frequent pair</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0%</td>
+<td style="text-align: center;">–</td>
+</tr>
+<tr>
+<td>Independent $Q$</td>
+<td style="text-align: center;">0.29</td>
+<td style="text-align: center;">0.24</td>
+<td style="text-align: center;">0.23</td>
+<td style="text-align: center;">100%</td>
+<td style="text-align: center;">0.95</td>
+</tr>
+<tr>
+<td>Additive $Q$</td>
+<td style="text-align: center;">0.20</td>
+<td style="text-align: center;">0.23</td>
+<td style="text-align: center;">0.23</td>
+<td style="text-align: center;">100%</td>
+<td style="text-align: center;">1.49</td>
+</tr>
+<tr>
+<td>$Q$ of pairs, all pairs allowed</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">0%</td>
+<td style="text-align: center;">1.00</td>
+</tr>
+<tr>
+<td>$Q$ of pairs, logged pairs only</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">0%</td>
+<td style="text-align: center;">1.00</td>
+</tr>
+<tr>
+<td>One station at a time</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">0%</td>
+<td style="text-align: center;">–</td>
+</tr>
+</tbody>
+</table>
+<p>The last two columns are for 100,000 steps. "Mismatched" means both settings high or both low; "own forecast" is the score that the method predicts for itself.</p>
+<p>Independent $Q$-learning is no better than cloning, and it gets worse as the log grows. At 100,000 steps it mismatches the pair all the time, and expects a score of 0.95.</p>
+<p><strong>What did station 1 learn?</strong> With unlimited logs, its values at $d = 0$ are 19.26 for a low dose and 19.28 for a high dose. Each value is an average over what the partner was logged doing. A high dose met a low speed almost always, and a random speed now and then. The same holds for a low dose with the roles swapped. The usual partner gives the same result in both cases. The random ones do not: a high dose with a wrong speed still earns 0.8 or 0.9 at once, a low dose with a wrong speed only 0.5 or 0.2. So the high dose looks slightly better. By the same argument, station 2 finds the high speed slightly better. Each is right about its own average. Together they run a high dose on a fast line. As soon as the coating is one bin too thick, the same reasoning in mirror image makes both switch to low, and the line swings back and forth. It rarely leaves the spec, but the product is worth 0.57 a step on average instead of 1.</p>
+<p>The difference is 0.02 on a value of 19. In a log of 1,000 steps noise can hide it, and in 4 runs of 50 the stations landed on a good pair by luck. With 100,000 steps that never happened. More data makes each station more certain of the wrong thing.</p>
+<p>This is known in online multi-agent learning as <em>relative overgeneralization</em> (Wei and Luke, 2016): an action is judged by how it does with an average partner, not with the partner it will have. Online, the stations would soon produce bad coating, and the averages would change. Offline, nothing changes. The partner in the log stays what it was, while the partner on the line has been retrained.</p>
+<p>Note also what did <em>not</em> cause the failure. The mismatched pairs are in the log, thousands of them at the largest size. At the deviations where the line spends its time each station stayed within its own support, and at $d = 0$ the pair was within the support of pairs as well. The information was there, and averaging over the partner threw it away.</p>
+<h3>Splitting the Value</h3>
+<p>Learn one value for the team, but give it a form that each agent can maximize alone. <em>Value decomposition</em> (VDN; Sunehag et al., 2017) uses a sum:</p>
+<p><div class="math-display">$$Q(s, a^1, \dots, a^N) = \sum_{i} Q^i(s, a^i).$$</div></p>
+<p>Every agent then takes the best action of its own term. QMIX (Rashid et al., 2018) replaces the sum by any function that is increasing in every $Q^i$.</p>
+<p>On our line neither form can represent the true values. In a sum, or in any function increasing in each term, the best dose does not depend on the speed. Here it does: with a slow line the high dose is best, with a fast line the low one. A decomposition can still pick a good pair if the fit happens to rank that pair first. Ours, a least-squares fit to the logged pairs weighted by their counts, does not. It ends at the same mismatched pair as the independent learners, with a forecast of 1.49, which is higher than any policy can reach.</p>
+<p>The median hides something worse. On 5 of the 50 logs of 1,000 steps the forecast went above 100, and in one of them it reached $10^{10}$. With 10,000 steps it happened once. The fit extrapolates to pairs the log does not contain, the next backup starts from that extrapolation, and the error grows at every iteration. This is the deadly triad of Chapter 2, without a neural network anywhere. Limiting each station to its own logged settings did not prevent it.</p>
+<p>Decomposition works well when each agent's best action really does not depend on what the others are doing now. Before relying on it, ask whether that is true of your stations.</p>
+<hr />
+<h2>Learning Values of Pairs</h2>
+<p>With a table for pairs the difficulty disappears. The value of (high, low) is not averaged with (high, high), and planning over logged pairs scores 0.99 or more at every size. Execution remains decentralized: both stations compute the same table, break ties by the same rule, and each reads off its own half of the best pair.</p>
+<p>The table also has a row where all pairs are allowed. Without the constraint the result is the same. What helped here was looking at pairs, not being cautious about them. We also gave the planner the reward of every pair, and it had only the transitions to guess.</p>
+<p>Our example is kind in one more way. There are only 81 combinations of state and pair. With $N$ stations of three settings each there are $3^N$ joint actions per state, 243 for five stations, and most were never logged. The problem of Chapter 2 returns in a space that grows exponentially, and the usual caution, applied to each agent separately, misses it.</p>
+<p>Two ideas make the joint value affordable.</p>
+<p><strong>Change one agent at a time.</strong> Hold all agents but one at their current policies and improve that one. The question becomes a single-agent problem of ordinary size, but the partner in it is the <em>current</em> partner and not the logged average. Then move to the next agent. The last row of the table does this. It starts from the independent clones, penalizes pairs that the log does not support, and reaches the value of the joint table. The first station to move breaks the tie between the conventions; the others follow it.</p>
+<p>AlberDICE (<a href="https://arxiv.org/abs/2311.02194">Matsunaga et al., 2023</a>) follows this scheme with stationary distribution corrections and proves convergence to Nash policies, that is, to policies where no agent can gain by changing alone. InSPO (<a href="https://arxiv.org/abs/2412.07639">Liu et al., 2025</a>) updates agents in sequence with in-sample learning. A Nash policy need not be the best one. Two stations agreed on a mediocre convention have no reason to leave it one at a time.</p>
+<p><strong>Be pessimistic about one agent at a time.</strong> CFCQL (<a href="https://arxiv.org/abs/2309.12696">Shao et al., 2023</a>) extends CQL (Chapter 4). It does not push down all unlogged joint actions. For each agent it penalizes deviations of that agent alone, with the others kept at their logged actions, and combines the penalties. The authors show that the value is still underestimated, as in CQL, and that the size of the penalty does not grow with the number of agents. OMIGA (<a href="https://arxiv.org/abs/2307.11620">Wang et al., 2023</a>) starts from a constraint on the joint policy and derives from it an equivalent constraint for each agent, combined with value decomposition and in-sample learning in the spirit of IQL (Chapter 5).</p>
+<p>When you read a new method, one question sorts it quickly: <em>when it evaluates my action, whose actions does it assume for the others?</em> If the answer is "those in the log", look for the step that brings the partners up to date. Tilbury et al. (<a href="https://arxiv.org/abs/2407.01343">2024</a>) study what happens without it, for policy-gradient methods that respond to the partner's logged action. In two-player polynomial games they find the same kind of coordination failure, and reduce it by sampling logged joint actions close to the current joint policy.</p>
+<h3>How Much Exploration Is in the Log?</h3>
+<p>The operators' random settings have played two roles so far: they supplied evidence on mismatched pairs, and they misled the independent learners. With 10,000 logged steps we varied their share. Medians over 50 logs:</p>
+<table>
+<thead>
+<tr>
+<th>Random settings</th>
+<th style="text-align: center;">0%</th>
+<th style="text-align: center;">1%</th>
+<th style="text-align: center;">5%</th>
+<th style="text-align: center;">20%</th>
+<th style="text-align: center;">50%</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloning, each station</td>
+<td style="text-align: center;">0.21</td>
+<td style="text-align: center;">0.27</td>
+<td style="text-align: center;">0.27</td>
+<td style="text-align: center;">0.25</td>
+<td style="text-align: center;">0.19</td>
+</tr>
+<tr>
+<td>Cloning, shift known</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.97</td>
+<td style="text-align: center;">0.91</td>
+<td style="text-align: center;">0.70</td>
+<td style="text-align: center;">0.37</td>
+</tr>
+<tr>
+<td>Independent $Q$</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.29</td>
+<td style="text-align: center;">0.24</td>
+<td style="text-align: center;">0.23</td>
+<td style="text-align: center;">0.23</td>
+</tr>
+<tr>
+<td>$Q$ of pairs, logged pairs only</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+</tr>
+</tbody>
+</table>
+<p>Look at the third row. With perfectly disciplined operators, independent $Q$-learning scores 0.99. At $d = 0$ the steps with a high dose are then exactly the steps with a low speed, so both stations compute their values from the same rows of the log, and the same convention wins at both. One random setting in a hundred destroys this. A method that passes a test on clean logs may have passed for this reason.</p>
+<p>The first two rows differ by one column in the log. The last row uses the random settings in the way we would hope: as evidence about pairs.</p>
+<h3>How Even Are the Habits?</h3>
+<p>So far the two shifts worked equally often. The next table gives the day shift a larger share, again with 10,000 steps and 5% random settings:</p>
+<table>
+<thead>
+<tr>
+<th>Share of day shifts</th>
+<th style="text-align: center;">50%</th>
+<th style="text-align: center;">55%</th>
+<th style="text-align: center;">60%</th>
+<th style="text-align: center;">75%</th>
+<th style="text-align: center;">90%</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloning, each station</td>
+<td style="text-align: center;">0.27</td>
+<td style="text-align: center;">0.27</td>
+<td style="text-align: center;">0.28</td>
+<td style="text-align: center;">0.40</td>
+<td style="text-align: center;">0.65</td>
+</tr>
+<tr>
+<td>Most frequent, each station</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+</tr>
+<tr>
+<td>Independent $Q$</td>
+<td style="text-align: center;">0.24</td>
+<td style="text-align: center;">0.24</td>
+<td style="text-align: center;">0.28</td>
+<td style="text-align: center;">0.93</td>
+<td style="text-align: center;">0.96</td>
+</tr>
+<tr>
+<td>$Q$ of pairs, logged pairs only</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+<td style="text-align: center;">0.99</td>
+</tr>
+</tbody>
+</table>
+<p>A slight majority does not help the independent learners. At 75% the average partner is close enough to the day shift, and the median jumps to 0.93, though one run in ten still ends below 0.6. The trap is set where two good habits are about equally common. Such a log looks balanced, and we would normally be glad to have it.</p>
+<hr />
+<h2>When the Other Side Is Not on Your Team</h2>
+<p>So far the agents shared a reward. Sometimes they do not: two bidders in an electricity market, an attacker and a defender, or a controller designed against the worst disturbance that can occur. In the simplest case the game is zero-sum: what one side gains, the other loses. The usual goal is a <em>Nash equilibrium</em>, a pair of strategies in which neither side can gain by changing alone.</p>
+<p>What must the log contain? For one agent, pessimistic methods need only the state–action pairs that a good policy visits. By analogy, it should be enough to log the equilibrium itself. It is not.</p>
+<p><strong>Proposition 14.2.</strong> There are two zero-sum games and a log that is equally likely under both, such that in each game the log contains an equilibrium pair, and any strategy for the first player computed from the log is worse than the equilibrium value by at least $1/2$ in one of the two games, against the best reply. All payoffs are between $-1$ and $1$.</p>
+<p><em>Proof.</em> Each side has two actions. The log contains only the pairs $(1, 1)$ and $(2, 2)$, both with payoff 0 to the first player. In game $G$ the payoffs of the other pairs are $(1, 2) \to 1$ and $(2, 1) \to -1$. In $G'$ the signs are reversed. In $G$ the pair $(1,1)$ is an equilibrium: moving to action 2 costs the first player 1, and moving to action 2 costs the second player 1. In $G'$ the same holds for $(2, 2)$. Both games have value 0. Let the first player choose action 1 with probability $p$. In $G$ the second player can answer with action 1, and the payoff is $-(1 - p)$. In $G'$ the answer is action 2, and the payoff is $-p$. The larger of the two losses is at least $1/2$. $\square$</p>
+<p>In a cooperative task this log would be fine: both logged pairs pay 0, and we could safely repeat either. Against an opponent, the logged payoff of a pair says little, because the opponent will not stay. We have to know what happens when <em>one</em> side leaves the equilibrium and the other does not.</p>
+<p>Cui and Du (<a href="https://arxiv.org/abs/2201.03522">2022</a>) prove the general result for two-player zero-sum Markov games. Covering an equilibrium is not enough. Covering all <em>unilateral</em> deviations from it is enough for a pessimistic algorithm, and it is also necessary. This is good news as well as bad: we do not need all pairs, only those in which at least one side plays its equilibrium strategy.</p>
+<p>For a control engineer the opponent is often imaginary: "the worst disturbance". The conclusion is practical all the same. A log of quiet operation does not say how the controller does against disturbances that did not happen. That evidence has to come from step tests, from a physical model (Chapter 9), or from a simulator.</p>
+<hr />
+<h2>Evaluating a Team Offline</h2>
+<p>Everything in Chapter 3 applies, with four additions.</p>
+<p><strong>Use the joint propensity.</strong> Importance sampling divides by the probability of the logged action. For a team that is $\beta(\mathbf{a} \mid s)$. It is tempting to multiply the propensities of the agents instead, since each is easy to estimate. At $d = 0$ the pair (high dose, low speed) has a joint propensity of 0.47, and the product of the two marginals is 0.24. The weight of this pair would be almost twice too large, <em>at every step</em>. The product is correct only if the agents were independent given what we condition on, and the mutual information above measures exactly that.</p>
+<p><strong>For a trajectory, even the joint propensity is not enough.</strong> The shift is chosen once per episode. After the first step the log has already shown who is on duty, but $\beta(\mathbf{a} \mid d)$ is asked again at every step as if nobody knew. It treats each further action of the day shift as a coin that happened to land the right way, and the weight roughly doubles every time. Here is the day shift evaluated on logs without the shift column. The numbers are exact expectations with exact propensities, so no amount of data would improve them:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Steps</th>
+<th style="text-align: center;">True return</th>
+<th style="text-align: center;">Product of propensities</th>
+<th style="text-align: center;">Joint propensity given $d$</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">1</td>
+<td style="text-align: center;">0.97</td>
+<td style="text-align: center;">1.83</td>
+<td style="text-align: center;">0.97</td>
+</tr>
+<tr>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">1.88</td>
+<td style="text-align: center;">8.20</td>
+<td style="text-align: center;">2.75</td>
+</tr>
+<tr>
+<td style="text-align: center;">5</td>
+<td style="text-align: center;">4.30</td>
+<td style="text-align: center;">376</td>
+<td style="text-align: center;">23.5</td>
+</tr>
+<tr>
+<td style="text-align: center;">10</td>
+<td style="text-align: center;">7.57</td>
+<td style="text-align: center;">196,000</td>
+<td style="text-align: center;">553</td>
+</tr>
+</tbody>
+</table>
+<p>The denominator has to be the probability of the action given everything that predicted it: $\beta(\mathbf{a}_t \mid h_t)$ with the past actions in $h_t$, or $\beta(\mathbf{a}_t \mid d_t, \text{shift})$ if the shift was logged. With either of them the expectation is the true return. A single agent falls into the same trap whenever its logging policy remembered something the state does not show.</p>
+<p><strong>Do not trust a value that averages over partners.</strong> The independent learners forecast 0.95 and got 0.23. Fitted $Q$ evaluation makes the same error if it is run for each agent with the others hidden in the environment. Evaluate the team of policies you will deploy, together.</p>
+<p><strong>Report the simple baselines.</strong> Formanek et al. (<a href="https://arxiv.org/abs/2406.09068">2024</a>) compared well-implemented simple baselines with published offline MARL results. On 35 of 47 datasets the baselines matched or beat the reported state of the art. At a minimum, show per-agent cloning, cloning with every shared label you have, and the most frequent joint action. In our example the last of these is about 0.01 behind the best method.</p>
+<hr />
+<h2>Teams of LLM Agents</h2>
+<p>Chapter 12 described a team of tool-using agents and the levels at which it can be trained. The results above add three points.</p>
+<p><em>Mixed conventions are the normal case.</em> Traces are collected from several prompt versions, orchestrators and models. One version lets the planner write the query and the searcher run it; another lets the searcher rewrite it. Fine-tune each role on the pooled traces, and the two roles may come from different versions. Log the version of the whole team configuration, condition on it in training, and fix one value at run time.</p>
+<p><em>Turn-taking helps.</em> If the second agent sees the first agent's message before it acts, it can condition on it, and the pair no longer has to be guessed. A cloned second agent then follows whichever convention the first one starts. The product form, and the loss in Proposition 14.1, apply to agents that act in parallel or do not see each other's output.</p>
+<p><em>Updating one role changes the data of the others.</em> The traces of the searcher were collected with the old planner. After the planner is retrained, they describe a partner that no longer exists. Update one role at a time, and evaluate the whole team after each update.</p>
+<hr />
+<h2>Rewards of Several Agents</h2>
+<p>Chapter 13 asked what one operator was optimizing. With several, all the difficulties found there remain: every agent's reward is ambiguous in the same way, and an interlock hides its price from all of them. Two more are added.</p>
+<p>First, the model of behavior must now say what each agent expected from the others. The high dose of the day shift is reasonable because the line is slow. Fitted alone, with the partner averaged out, the same choice may look like a taste for high doses. Second, a game can have several equilibria. Both shifts may have had exactly the same reward and settled on different conventions. A difference in behavior is then not evidence of a difference in goals.</p>
+<p>Methods for fixed logs are only starting to appear. MA-UITD (<a href="https://arxiv.org/abs/2610.29237">Zhang et al., 2026</a>), a preprint at the time of writing, infers a separate reward for each agent from joint demonstrations, by averaging over what the agent believes the others will do. The checks of Chapter 13 apply to any such method: likelihood profiles, a second dynamics model, and a test on a line that was not used for fitting.</p>
+<hr />
+<h2>A Procedure for the Plant</h2>
+<ol>
+<li><strong>Ask whether you need several agents.</strong> If one computer can set the dose and the speed together, treat the pair as one action and use the rest of this book.</li>
+<li><strong>Log what the agents had in common:</strong> shift, recipe, campaign, configuration version, and who saw what and when. This cannot be reconstructed later.</li>
+<li><strong>Measure the mutual information</strong> between the agents' actions given the state, before and after splitting by every shared label. To test for a shared label you did not log, permute first decisions between episodes, not single steps.</li>
+<li><strong>Start with the joint baselines:</strong> the most frequent pair, and cloning with the shared label.</li>
+<li><strong>Count support for combinations,</strong> not for each agent. List the pairs the new policy will use and how often each was logged.</li>
+<li><strong>If you learn values, check whose actions they assume.</strong> Prefer methods that update one agent at a time against the current partners.</li>
+<li><strong>Evaluate the team together,</strong> with joint propensities given the history or the shared label, and compare each method's own forecast with an independent estimate.</li>
+<li><strong>Deploy one station first.</strong> Keep the operator at the other. The operator can adapt to a new convention; two new policies cannot adapt to each other.</li>
+</ol>
+<hr />
+<h2>Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Can each agent be cloned separately?</td>
+<td>Only if their actions are independent given what each will see (Proposition 14.1)</td>
+</tr>
+<tr>
+<td>How can we tell in advance?</td>
+<td>Mutual information in the log, and a permutation test on the first decisions of episodes</td>
+</tr>
+<tr>
+<td>What is the cheapest cure?</td>
+<td>A shared label, logged and announced to everyone</td>
+</tr>
+<tr>
+<td>Does the reward fix it?</td>
+<td>Not if each agent's value averages over the logged partners; more data can make it worse</td>
+</tr>
+<tr>
+<td>Is per-agent support enough?</td>
+<td>No. Support is a property of the joint action</td>
+</tr>
+<tr>
+<td>Is the joint propensity enough to evaluate the team?</td>
+<td>For one step. Over a trajectory it must also account for the history, or for the shared label</td>
+</tr>
+<tr>
+<td>And against an opponent?</td>
+<td>The log must cover what happens when one side deviates (Proposition 14.2)</td>
+</tr>
+</tbody>
+</table>
+<p>The line in this chapter has nine states and two stations, and the logging policy was built to contain a trap. Real logs are messier, and the trap is not always there. But it is quiet when it is: every single-agent check passes, and the forecast looks excellent. Look at the pairs before you train.</p>
+<hr />
+<h2>References</h2>
+<ul>
+<li>Cui, Q., &amp; Du, S. S. (2022). <em>When are Offline Two-Player Zero-Sum Markov Games Solvable?</em> NeurIPS. <a href="https://arxiv.org/abs/2201.03522">arXiv:2201.03522</a>.</li>
+<li>Formanek, C., Tilbury, C. R., Beyers, L., Shock, J., &amp; Pretorius, A. (2024). <em>Dispelling the Mirage of Progress in Offline MARL through Standardised Baselines and Evaluation.</em> NeurIPS Datasets and Benchmarks. <a href="https://arxiv.org/abs/2406.09068">arXiv:2406.09068</a>.</li>
+<li>Kochenderfer, M. J., Wheeler, T. A., &amp; Wray, K. H. (2022). <em>Algorithms for Decision Making.</em> MIT Press. <a href="https://algorithmsbook.com">algorithmsbook.com</a>. <em>(Part V on multiagent systems)</em></li>
+<li>Liu, Z., Lin, Q., Yu, C., Wu, X., Liang, Y., Li, D., &amp; Ding, X. (2025). <em>Offline Multi-Agent Reinforcement Learning via In-Sample Sequential Policy Optimization.</em> AAAI. <a href="https://arxiv.org/abs/2412.07639">arXiv:2412.07639</a>.</li>
+<li>Matsunaga, D. E., Lee, J., Yoon, J., Leonardos, S., Abbeel, P., &amp; Kim, K.-E. (2023). <em>AlberDICE: Addressing Out-Of-Distribution Joint Actions in Offline Multi-Agent RL via Alternating Stationary Distribution Correction Estimation.</em> NeurIPS. <a href="https://arxiv.org/abs/2311.02194">arXiv:2311.02194</a>.</li>
+<li>Rashid, T., Samvelyan, M., Schroeder de Witt, C., Farquhar, G., Foerster, J., &amp; Whiteson, S. (2018). <em>QMIX: Monotonic Value Function Factorisation for Deep Multi-Agent Reinforcement Learning.</em> ICML. <a href="https://arxiv.org/abs/1803.11485">arXiv:1803.11485</a>.</li>
+<li>Shao, J., Qu, Y., Chen, C., Zhang, H., &amp; Ji, X. (2023). <em>Counterfactual Conservative Q Learning for Offline Multi-agent Reinforcement Learning.</em> NeurIPS. <a href="https://arxiv.org/abs/2309.12696">arXiv:2309.12696</a>.</li>
+<li>Sunehag, P., Lever, G., Gruslys, A., et al. (2017). <em>Value-Decomposition Networks For Cooperative Multi-Agent Learning.</em> <a href="https://arxiv.org/abs/1706.05296">arXiv:1706.05296</a>.</li>
+<li>Tilbury, C. R., Formanek, C., Beyers, L., Shock, J. P., &amp; Pretorius, A. (2024). <em>Coordination Failure in Cooperative Offline MARL.</em> ICML Workshop ARLET. <a href="https://arxiv.org/abs/2407.01343">arXiv:2407.01343</a>.</li>
+<li>Wang, X., Xu, H., Zheng, Y., &amp; Zhan, X. (2023). <em>Offline Multi-Agent Reinforcement Learning with Implicit Global-to-Local Value Regularization.</em> NeurIPS. <a href="https://arxiv.org/abs/2307.11620">arXiv:2307.11620</a>.</li>
+<li>Wei, E., &amp; Luke, S. (2016). <em>Lenient Learning in Independent-Learner Stochastic Cooperative Games.</em> JMLR, 17(84), 1–42. <a href="https://jmlr.org/papers/v17/15-417.html">PDF</a>.</li>
+<li>Zhang, Z., Yang, Y., Cheng, Y., Wu, H. Z., &amp; Chen, Y. (2026). <em>MA-UITD: Offline Multi-Agent Reward Inference for Characterizing Continuous Social Behavior.</em> <a href="https://arxiv.org/abs/2610.29237">arXiv:2610.29237</a>.</li>
+</ul></main>
+<nav class="chapter-nav">
+<a href="/offline-rl-book/en/offline-irl.html" class="prev"><span class="nav-label">← Previous</span><span class="nav-title">Reward Design and Offline Inverse RL</span></a>
+    <a href="/offline-rl-book/en/chapter13.html" class="next"><span class="nav-label">Next →</span><span class="nav-title">Conclusion and Future Directions</span></a>
+</nav>
+<footer class="site-footer">
+  <div style="max-width:720px;margin:0 auto">
+    Offline RL: From Theory to Industrial Practice<br>
+    Created and maintained by Artem Zvyagintsev ·
+    <a href="https://github.com/corba777/offline-rl-book">GitHub</a><br>
+    <span style="font-size:0.75rem;margin-top:0.5rem;display:block">© 2026 Artem Zvyagintsev. Educational notes on offline deep reinforcement learning. <a href="https://github.com/corba777/offline-rl-book/blob/main/LICENSE-text">This chapter: all rights reserved, free to read online</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

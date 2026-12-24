@@ -22,6 +22,7 @@ LIMIT = 3                                        # |d| >= LIMIT is out of spec
 N_SEEDS, T = 50, 50
 START = np.eye(ND)[ND // 2]                      # every episode starts at d = 0
 EPS = 0.05                                       # each operator picks a random setting this often
+SHARE = 0.5                                      # share of day shifts
 
 # Reward of a pair of settings: value of the product; the two conventions are the best balanced pairs.
 OUT = np.array([[0.2, 0.5, 1.0],
@@ -98,14 +99,14 @@ J_RAND = evaluate(np.full((ND, NU, NU), 1 / NU ** 2))[0]
 score = lambda J: (J - J_RAND) / (J_OPT - J_RAND)
 
 
-def sample(n_ep, rng, share_day=0.5, agree=True, record=None):
+def sample(n_ep, rng, agree=True, record=None):
     """Counts N[shift, d, a, b, d']; a shift runs a whole episode. record: a list that receives (d, a, b) of every step.
     With agree=False station 2 picks its habit by its own coin, so the stations have nothing in common."""
-    day = rng.random(n_ep) < share_day
+    day = rng.random(n_ep) < SHARE
     N = np.zeros((2, ND, NU, NU, ND))
     c1 = np.stack([NIGHT[0], DAY[0]]).cumsum(2); c2 = np.stack([NIGHT[1], DAY[1]]).cumsum(2); cP = P.cumsum(3)
     k, s = day.astype(int), np.full(n_ep, ND // 2)
-    k2 = k if agree else (rng.random(n_ep) < share_day).astype(int)
+    k2 = k if agree else (rng.random(n_ep) < SHARE).astype(int)
     draw = lambda c: (rng.random((n_ep, 1)) > c).sum(1).clip(0, c.shape[1] - 1)
     for _ in range(T):
         a, b = draw(c1[k, s]), draw(c2[k2, s])
@@ -146,7 +147,8 @@ def shuffle_steps(d, a, b, rng):
 
 
 def shuffle_episodes(d, a, b, rng):
-    """Station 1's record of one episode against station 2's record of another, at the same deviations."""
+    """Station 1's record of one episode against station 2's habits in another: for every deviation the counts of station 1
+    are combined with the frequencies of station 2 in the other episode, because the two visit a deviation at different times."""
     n, e = len(d), np.arange(len(d))[:, None]
     A, B, C = np.zeros((n, ND, NU)), np.zeros((n, ND, NU)), np.zeros((ND, NU, NU))
     np.add.at(A, (e, d, a), 1); np.add.at(B, (e, d, b), 1)
@@ -168,7 +170,7 @@ def test_seed(job):
     for name, stat, null in (('steps', I, lambda: shuffle_steps(d, a, b, rng)), ('episodes', I, lambda: shuffle_episodes(d, a, b, rng)),
                              ('first decision', I0, lambda: first(rng.permutation(b[:, 0])))):
         z = np.array([null() for _ in range(99)])
-        p = (1 + (z >= stat - 1e-12).sum()) / 100                      # exact permutation p-value
+        p = (1 + (z >= stat - 1e-12).sum()) / 100                      # Monte Carlo permutation p-value, +1 for the observed log
         out[name] = dict(information=stat, threshold=float(np.quantile(z, .95)), alarm=float(p <= 0.05))
     return n_ep, agree, out
 
@@ -253,7 +255,7 @@ def one_seed(job):
             else: p2 = new
     add('one station at a time, support of pairs', joint(p1, p2))
     mi = information(C)
-    return n_ep, s, out, dict(information=mi,
+    return n_ep, s, out, dict(information=mi, thin_states=int((C.sum(2).max(1) < 10).sum()), unseen_states=int((C.sum((1, 2)) == 0).sum()),
                               per_shift=float(np.mean([information(c) for c in N.sum(4)])),
                               pairs_seen=int((C > 0).sum()), pairs_10=int((C >= 10).sum()))
 
@@ -267,6 +269,35 @@ def coverage_seed(job):
     n, s, out, _ = one_seed((200, s))
     EPS, DAY, NIGHT = old
     return eps, {k: v['score'] for k, v in out.items()}
+
+
+def share_seed(job):
+    """The same methods when the day shift works more often than the night shift."""
+    share, s = job
+    global SHARE
+    old, SHARE = SHARE, share
+    _, s, out, _ = one_seed((200, s))
+    SHARE = old
+    return share, {k: v['score'] for k, v in out.items()}
+
+
+def importance_sampling(pi, den, steps):
+    """Exact expectation of per-decision importance sampling on logs without the shift, and of the full weight.
+    den(d, a, b): the propensity the analyst divides by. The logs come from one shift per episode."""
+    J, W = [], []
+    for b in (joint(*DAY), joint(*NIGHT)):
+        w = np.where(den > 0, pi * b / np.where(den > 0, den, 1), 0)
+        V, U = np.zeros(ND), np.ones(ND)
+        for _ in range(steps):
+            V, U = (w * (R + G * P @ V)).sum((1, 2)), (w * (P @ U)).sum((1, 2))
+        J.append(V[MID]); W.append(U[MID])
+    return float(np.mean(J)), float(np.mean(W))
+
+
+def finite_return(pi, steps):
+    V = np.zeros(ND)
+    for _ in range(steps): V = (pi * (R + G * P @ V)).sum((1, 2))
+    return float(V[MID])
 
 
 def summary(rows, key):
@@ -299,11 +330,17 @@ if __name__ == '__main__':
     b0 = B[MID] / B[MID].sum(); prod = np.outer(b0.sum(1), b0.sum(0)); kl = lambda p, q: float((p[p > 0] * np.log(p[p > 0] / q[p > 0])).sum())
     res['at_0'] = dict(information=kl(b0, prod), reverse_kl_clones=kl(prod, b0), reverse_kl_day=float(-np.log(b0[2, 0])),
                        joint_propensity_day=float(b0[2, 0]), product_of_propensities_day=float(prod[2, 0]))
+    # Evaluating the day shift from logs that do not name the shift. Propensities given d are exact, not estimated.
+    q = B / B.sum((1, 2), keepdims=True); q1q2 = q.sum(2)[:, :, None] * q.sum(1)[:, None, :]
+    res['ope_day_shift'] = {h: dict(true=finite_return(M[0], h), product=importance_sampling(M[0], q1q2, h)[0],
+                                    joint_given_d=importance_sampling(M[0], q, h)[0], mean_weight_joint=importance_sampling(M[0], q, h)[1])
+                            for h in (1, 2, 5, 10)}
     # N stations, two conventions, equal shares: chance that independently cloned stations all pick the same one.
     res['all_agree'] = {n: 2 * 0.5 ** n for n in (2, 3, 5, 10)}
     with ProcessPoolExecutor(max_workers=max(1, min(6, (os.cpu_count() or 2) - 2))) as ex:
         A = list(ex.map(one_seed, [(n, s) for n in (20, 200, 2000) for s in range(N_SEEDS)]))
         B = list(ex.map(coverage_seed, [(e, s) for e in (0.0, 0.01, 0.05, 0.2, 0.5) for s in range(N_SEEDS)]))
+        S = list(ex.map(share_seed, [(p, s) for p in (0.5, 0.55, 0.6, 0.75, 0.9) for s in range(N_SEEDS)]))
         Z = list(ex.map(test_seed, [(n, g, s) for n in (200, 20) for g in (True, False) for s in range(400)], chunksize=5))
     res['logs'], res['diagnostics'] = {}, {}
     for n in sorted({a[0] for a in A}):
@@ -312,6 +349,7 @@ if __name__ == '__main__':
                               for k in rows[0][2]}
         res['diagnostics'][n * T] = {k: summary([a[3] for a in rows], k) for k in rows[0][3]}
     res['coverage'] = {e: {k: summary([b[1] for b in B if b[0] == e], k) for k in B[0][1]} for e in sorted({b[0] for b in B})}
+    res['share_of_day'] = {p: {k: summary([b[1] for b in S if b[0] == p], k) for k in S[0][1]} for p in sorted({b[0] for b in S})}
     res['tests'] = {n * T: {('same shift' if g else 'independent habits'): {
         k: dict(information=float(np.median([z[2][k]['information'] for z in Z if z[:2] == (n, g)])),
                 threshold=float(np.median([z[2][k]['threshold'] for z in Z if z[:2] == (n, g)])),
@@ -330,6 +368,9 @@ if __name__ == '__main__':
                   + (f"  predicted {d['predicted']['median']:.2f}" if 'predicted' in d else ''))
     for e, v in res['coverage'].items():
         print('exploration', e, {k: (round(d['median'], 2), round(d['p10'], 2)) for k, d in v.items()})
+    print('OPE of the day shift', json.dumps(res['ope_day_shift']))
+    for p, v in res['share_of_day'].items():
+        print('share of day shifts', p, {k: (round(d['median'], 2), round(d['p10'], 2)) for k, d in v.items()})
     print('additive forecasts above 100, of', N_SEEDS, res['additive_diverged'])
     for n, v in res['tests'].items():
         for g, w in v.items():

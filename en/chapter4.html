@@ -314,7 +314,7 @@
 </tr>
 </tbody>
 </table>
-<p>The last row deserves a word. As $\alpha$ grows, the penalty dominates the TD loss, and the penalty alone is minimized by $Q(s,a) = \log \pi_\beta(a \mid s) + c(s)$. The SAC actor with entropy coefficient $\alpha_{\text{ent}}$ then tends to $\pi(a \mid s) \propto \pi_\beta(a \mid s)^{1/\alpha_{\text{ent}}}$ – the behavior policy only when $\alpha_{\text{ent}} = 1$, and a sharper version of it for the <code>alpha_ent = 0.1</code> used here. Deterministic BC trained with MSE is different again: with several modes in the data it returns their average (Chapter 14).</p>
+<p>The last row deserves a word. As $\alpha$ grows, the penalty dominates the TD loss, and the penalty alone is minimized by $Q(s,a) = \log \pi_\beta(a \mid s) + c(s)$. The SAC actor with entropy coefficient $\alpha_{\text{ent}}$ then tends to $\pi(a \mid s) \propto \pi_\beta(a \mid s)^{1/\alpha_{\text{ent}}}$ – the behavior policy only when $\alpha_{\text{ent}} = 1$, and a sharper version of it for the <code>alpha_ent = 0.1</code> used here. Deterministic BC trained with MSE is different again: with several modes in the data it returns their average (Chapter 15).</p>
 <p><strong>Automated $\alpha$ tuning.</strong> CQL can tune $\alpha$ automatically using a Lagrangian approach. We want the CQL penalty to be at most some target threshold $\tau$:</p>
 <p><div class="math-display">$$\min_\theta \max_{\alpha \geq 0} \; \mathcal{L}_{TD}(\theta) + \alpha \left( \mathcal{R}_{CQL}(\theta) - \tau \right)$$</div></p>
 <p>This is a constrained optimization: minimize the Bellman error subject to keeping the CQL penalty below $\tau$. In practice:</p>

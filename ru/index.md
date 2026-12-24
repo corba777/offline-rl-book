@@ -100,8 +100,14 @@ permalink: "/offline-rl-book/ru/"
     </a>
   </li>
   <li>
+    <a href="/offline-rl-book/ru/offline-marl.html">
+      <span><span class="ch-num">Гл 14</span>Offline RL для нескольких агентов</span>
+      <span class="ch-status ready">готово</span>
+    </a>
+  </li>
+  <li>
     <a href="/offline-rl-book/ru/chapter13.html">
-      <span><span class="ch-num">Гл 14</span>Заключение и перспективы</span>
+      <span><span class="ch-num">Гл 15</span>Заключение и перспективы</span>
       <span class="ch-status ready">готово</span>
     </a>
   </li>

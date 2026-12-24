@@ -84,8 +84,8 @@ RIGHTS_EXTRAS = {"en": "Original text and figures: CC BY 4.0. Additions of the f
 
 # "About this book" names the added chapters in the full edition only.
 ABOUT_PUBLIC = {"en": "explaining\ndecisions, and LLM agents.", "ru": "объяснимости решений и LLM-агентам."}
-ABOUT_EXTRAS = {"en": "explaining\ndecisions, LLM agents, and what operators' logs can and cannot say about the\nreward.",
-                "ru": "объяснимости решений, LLM-агентам и тому, что логи операторов могут и чего не\nмогут сказать о награде."}
+ABOUT_EXTRAS = {"en": "explaining\ndecisions, LLM agents, what operators' logs can and cannot say about the\nreward, and logs in which several agents act at once.",
+                "ru": "объяснимости решений, LLM-агентам, тому, что логи операторов могут и чего не\nмогут сказать о награде, и логам, в которых действуют сразу несколько агентов."}
 
 
 def title_source(lang):
