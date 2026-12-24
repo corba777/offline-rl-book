@@ -116,7 +116,7 @@
 <p>A shift runs a whole episode of 50 steps and keeps to its convention, correcting a deviation of two bins or more at one of the stations. Each operator picks a random setting in 5% of the steps. Day and night are equally likely, and the log does not say which shift it was. We score policies as in Chapter 13, by the true discounted return ($\gamma = 0.95$) from $d = 0$: 0 for uniformly random settings, 1 for the best policy. A policy worse than random gets a negative score, and the score that a method predicts for itself can exceed 1. Shares of steps and averages are discounted like the return, so early steps count for more. Either shift scores 0.91.</p>
 <hr />
 <h2>What Cloning Loses</h2>
-<p>Clone each station separately, with as much data as you like. Around $d = 0$ each clone picks its high and its low setting about half of the time, independently of the other. In 41% of the steps both settings are high or both are low. The score is 0.27. A year of good work by two shifts has turned into a policy that neither of them would recognize.</p>
+<p>Clone each station separately, with as much data as you like. Around $d = 0$ each clone picks its high and its low setting about half of the time, independently of the other. At $d = 0$ itself 48% of the pairs come out with both settings high or both low, and over the whole run 41%. The score is 0.27. A year of good work by two shifts has turned into a policy that neither of them would recognize.</p>
 <p><img alt="Shares of the nine pairs of dose and speed at zero deviation. In the log the two conventions take 47% each and mismatched pairs 3%. Two independent clones choose each of the four extreme pairs 24% of the time, so mismatched pairs take 48%" src="../figures/book-ch14/pairs_en.svg" /></p>
 <p><em>Pairs of settings at $d = 0$. Each station's own shares are the same in both panels.</em></p>
 <p>With more agents it gets worse quickly. If two conventions are equally common, the chance that $N$ independent clones all follow the same one is $2^{1-N}$: 50% for two agents, 25% for three, 6% for five.</p>
@@ -148,8 +148,6 @@
 <th style="text-align: center;">1,000 steps</th>
 <th style="text-align: center;">10,000</th>
 <th style="text-align: center;">100,000</th>
-<th style="text-align: center;">Mismatched steps</th>
-<th style="text-align: center;">Own forecast</th>
 </tr>
 </thead>
 <tbody>
@@ -158,55 +156,41 @@
 <td style="text-align: center;">0.29</td>
 <td style="text-align: center;">0.27</td>
 <td style="text-align: center;">0.27</td>
-<td style="text-align: center;">41%</td>
-<td style="text-align: center;">–</td>
 </tr>
 <tr>
 <td>Cloning, shift known</td>
 <td style="text-align: center;">0.91</td>
 <td style="text-align: center;">0.91</td>
 <td style="text-align: center;">0.91</td>
-<td style="text-align: center;">3%</td>
-<td style="text-align: center;">–</td>
 </tr>
 <tr>
 <td>Most frequent, each station</td>
 <td style="text-align: center;">0.99</td>
 <td style="text-align: center;">0.99</td>
 <td style="text-align: center;">0.99</td>
-<td style="text-align: center;">0%</td>
-<td style="text-align: center;">–</td>
 </tr>
 <tr>
 <td>Most frequent pair</td>
 <td style="text-align: center;">0.99</td>
 <td style="text-align: center;">0.99</td>
 <td style="text-align: center;">0.99</td>
-<td style="text-align: center;">0%</td>
-<td style="text-align: center;">–</td>
 </tr>
 <tr>
 <td>Independent $Q$</td>
 <td style="text-align: center;">0.29</td>
 <td style="text-align: center;">0.24</td>
 <td style="text-align: center;">0.23</td>
-<td style="text-align: center;">100%</td>
-<td style="text-align: center;">0.95</td>
 </tr>
 <tr>
 <td>Additive $Q$</td>
 <td style="text-align: center;">0.20</td>
 <td style="text-align: center;">0.23</td>
 <td style="text-align: center;">0.23</td>
-<td style="text-align: center;">100%</td>
-<td style="text-align: center;">1.49</td>
 </tr>
 <tr>
 <td>$Q$ of pairs, all pairs allowed</td>
 <td style="text-align: center;">0.99</td>
 <td style="text-align: center;">1.00</td>
-<td style="text-align: center;">1.00</td>
-<td style="text-align: center;">0%</td>
 <td style="text-align: center;">1.00</td>
 </tr>
 <tr>
@@ -214,20 +198,59 @@
 <td style="text-align: center;">0.99</td>
 <td style="text-align: center;">0.99</td>
 <td style="text-align: center;">1.00</td>
-<td style="text-align: center;">0%</td>
-<td style="text-align: center;">1.00</td>
 </tr>
 <tr>
 <td>One station at a time</td>
 <td style="text-align: center;">0.99</td>
 <td style="text-align: center;">0.99</td>
 <td style="text-align: center;">1.00</td>
-<td style="text-align: center;">0%</td>
-<td style="text-align: center;">–</td>
 </tr>
 </tbody>
 </table>
-<p>The last two columns are for 100,000 steps. "Mismatched" means both settings high or both low; "own forecast" is the score that the method predicts for itself.</p>
+<p>The learned methods also say what score they expect. Here is that forecast for 100,000 steps, next to the share of mismatched steps, with both settings high or both low:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th style="text-align: center;">Mismatched steps</th>
+<th style="text-align: center;">Own forecast</th>
+<th style="text-align: center;">True score</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloning, each station</td>
+<td style="text-align: center;">41%</td>
+<td style="text-align: center;">–</td>
+<td style="text-align: center;">0.27</td>
+</tr>
+<tr>
+<td>Independent $Q$</td>
+<td style="text-align: center;">100%</td>
+<td style="text-align: center;">0.95</td>
+<td style="text-align: center;">0.23</td>
+</tr>
+<tr>
+<td>Additive $Q$</td>
+<td style="text-align: center;">100%</td>
+<td style="text-align: center;">1.49</td>
+<td style="text-align: center;">0.23</td>
+</tr>
+<tr>
+<td>$Q$ of pairs, all pairs allowed</td>
+<td style="text-align: center;">0%</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+</tr>
+<tr>
+<td>$Q$ of pairs, logged pairs only</td>
+<td style="text-align: center;">0%</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+</tr>
+</tbody>
+</table>
+<p>Cloning with the shift known mismatches 3% of the steps, and the remaining methods none.</p>
 <p>Independent $Q$-learning is no better than cloning, and it gets worse as the log grows. At 100,000 steps it mismatches the pair all the time, and expects a score of 0.95.</p>
 <p><strong>What did station 1 learn?</strong> With unlimited logs, its values at $d = 0$ are 19.26 for a low dose and 19.28 for a high dose. Each value is an average over what the partner was logged doing. A high dose met a low speed almost always, and a random speed now and then. The same holds for a low dose with the roles swapped. The usual partner gives the same result in both cases. The random ones do not: a high dose with a wrong speed still earns 0.8 or 0.9 at once, a low dose with a wrong speed only 0.5 or 0.2. So the high dose looks slightly better. By the same argument, station 2 finds the high speed slightly better. Each is right about its own average. Together they run a high dose on a fast line. As soon as the coating is one bin too thick, the same reasoning in mirror image makes both switch to low, and the line swings back and forth. It rarely leaves the spec, but the product is worth 0.57 a step on average instead of 1.</p>
 <p>The difference is 0.02 on a value of 19. In a log of 1,000 steps noise can hide it, and in 4 runs of 50 the stations landed on a good pair by luck. With 100,000 steps that never happened. More data makes each station more certain of the wrong thing.</p>
@@ -238,7 +261,7 @@
 <p><div class="math-display">$$Q(s, a^1, \dots, a^N) = \sum_{i} Q^i(s, a^i).$$</div></p>
 <p>Every agent then takes the best action of its own term. QMIX (Rashid et al., 2018) replaces the sum by any function that is non-decreasing in every $Q^i$.</p>
 <p>On our line neither form can represent the true values. In a sum, or in any function non-decreasing in each term, a dose that is better at one speed cannot be worse at another. Here it is: with a slow line the high dose is best, with a fast line the low one. A decomposition can still pick a good pair if the fit happens to rank that pair first. Ours, a least-squares fit to the logged pairs weighted by their counts, does not. It ends at the same mismatched pair as the independent learners, with a forecast of 1.49, which is higher than any policy can reach.</p>
-<p>The median hides something worse. On 5 of the 50 logs of 1,000 steps the forecast went above 100, and in one of them it reached $10^{10}$. With 10,000 steps it happened once. The fit extrapolates to pairs the log does not contain, the next backup starts from that extrapolation, and the error grows at every iteration. This is the deadly triad of Chapter 2, without a neural network anywhere. Limiting each station to its own logged settings did not prevent it.</p>
+<p>The median hides something worse. On 5 of the 50 logs of 1,000 steps the forecast went above 100, and in one of them it reached $10^{10}$. With 10,000 steps it happened once. The fit extrapolates to pairs the log does not contain, the next backup starts from that extrapolation, and in these logs the error grows at every iteration. This is the deadly triad of Chapter 2, without a neural network anywhere. Limiting each station to its own logged settings did not prevent it.</p>
 <p>Decomposition works well when each agent's best action really does not depend on what the others are doing now. Before relying on it, ask whether that is true of your stations.</p>
 <hr />
 <h2>Learning Values of Pairs</h2>
@@ -246,7 +269,7 @@
 <p>The table also has a row where all pairs are allowed. Without the constraint the result is the same. What helped here was looking at pairs, not being cautious about them. We also gave the planner the reward of every pair, and it had only the transitions to guess.</p>
 <p>Our example is kind in one more way. There are only 81 combinations of state and pair. With $N$ stations of three settings each there are $3^N$ joint actions per state, 243 for five stations, and most were never logged. The problem of Chapter 2 returns in a space that grows exponentially, and the usual caution, applied to each agent separately, misses it.</p>
 <p>Two ideas make the joint value affordable.</p>
-<p><strong>Change one agent at a time.</strong> Hold all agents but one at their current policies and improve that one. The question becomes a single-agent problem of ordinary size, but the partner in it is the <em>current</em> partner and not the logged average. Then move to the next agent. The last row of the table does this. It starts from the independent clones, penalizes pairs that the log does not support, and reaches the value of the joint table. The first station to move breaks the tie between the conventions; the others follow it.</p>
+<p><strong>Change one agent at a time.</strong> Hold all agents but one at their current policies and improve that one. The question becomes a single-agent problem of ordinary size, but the partner in it is the <em>current</em> partner and not the logged average. Then move to the next agent. The last row of the first table does this. It starts from the independent clones, penalizes pairs that the log does not support, and reaches the value of the joint table. The first station to move breaks the tie between the conventions; the others follow it.</p>
 <p>AlberDICE (<a href="https://arxiv.org/abs/2311.02194">Matsunaga et al., 2023</a>) follows this scheme with stationary distribution corrections and proves convergence to Nash policies, that is, to policies where no agent can gain by changing alone. InSPO (<a href="https://arxiv.org/abs/2412.07639">Liu et al., 2025</a>) updates agents in sequence with in-sample learning. A Nash policy need not be the best one. Two stations agreed on a mediocre convention have no reason to leave it one at a time.</p>
 <p><strong>Be pessimistic about one agent at a time.</strong> CFCQL (<a href="https://arxiv.org/abs/2309.12696">Shao et al., 2023</a>) extends CQL (Chapter 4). It does not push down all unlogged joint actions. For each agent it penalizes deviations of that agent alone, with the others kept at their logged actions, and combines the penalties. The authors show that the value is still underestimated, as in CQL, and that the size of the penalty does not grow with the number of agents. OMIGA (<a href="https://arxiv.org/abs/2307.11620">Wang et al., 2023</a>) starts from a constraint on the joint policy and derives from it an equivalent constraint for each agent, combined with value decomposition and in-sample learning in the spirit of IQL (Chapter 5).</p>
 <p>When you read a new method, one question sorts it quickly: <em>when it evaluates my action, whose actions does it assume for the others?</em> If the answer is "those in the log", look for the step that brings the partners up to date. Tilbury et al. (<a href="https://arxiv.org/abs/2407.01343">2024</a>) study what happens without it, for policy-gradient methods that respond to the partner's logged action. In two-player polynomial games they find the same kind of coordination failure, and reduce it by sampling logged joint actions close to the current joint policy.</p>
@@ -301,7 +324,7 @@
 <p>Look at the third row. With perfectly disciplined operators, independent $Q$-learning scores 0.99. At $d = 0$ the steps with a high dose are then exactly the steps with a low speed, so both stations compute their values from the same rows of the log, and the same convention wins at both. One random setting in a hundred destroys this. A method that passes a test on clean logs may have passed for this reason.</p>
 <p>The first two rows differ by one column in the log. The last row uses the random settings in the way we would hope: as evidence about pairs.</p>
 <h3>How Even Are the Habits?</h3>
-<p>So far the two shifts worked equally often. The next table gives the day shift a larger share, again with 10,000 steps and 5% random settings:</p>
+<p>So far the two shifts worked equally often. The next table gives the day shift a larger share, again with 10,000 steps and 5% random settings. The medians here are over 1,000 logs, for a reason we will come to:</p>
 <table>
 <thead>
 <tr>
@@ -318,8 +341,8 @@
 <td>Cloning, each station</td>
 <td style="text-align: center;">0.27</td>
 <td style="text-align: center;">0.27</td>
-<td style="text-align: center;">0.28</td>
-<td style="text-align: center;">0.40</td>
+<td style="text-align: center;">0.29</td>
+<td style="text-align: center;">0.41</td>
 <td style="text-align: center;">0.65</td>
 </tr>
 <tr>
@@ -335,8 +358,16 @@
 <td style="text-align: center;">0.24</td>
 <td style="text-align: center;">0.24</td>
 <td style="text-align: center;">0.28</td>
-<td style="text-align: center;">0.93</td>
+<td style="text-align: center;">0.60</td>
 <td style="text-align: center;">0.96</td>
+</tr>
+<tr>
+<td>Independent $Q$, logs above 0.9</td>
+<td style="text-align: center;">0%</td>
+<td style="text-align: center;">0%</td>
+<td style="text-align: center;">2%</td>
+<td style="text-align: center;">48%</td>
+<td style="text-align: center;">99%</td>
 </tr>
 <tr>
 <td>$Q$ of pairs, logged pairs only</td>
@@ -348,7 +379,10 @@
 </tr>
 </tbody>
 </table>
-<p>A slight majority does not help the independent learners. At 75% the average partner is close enough to the day shift, and the median jumps to 0.93, though one run in ten still ends below 0.6. The trap is set where two good habits are about equally common. Such a log looks balanced, and we would normally be glad to have it.</p>
+<p>A slight majority does not help the independent learners. At 90% the average partner is close enough to the day shift, and they almost always succeed.</p>
+<p>At 75% the outcome is close to a coin toss. Nearly all runs fall into two groups, one near 0.6 and one at 0.93 or a little higher, and a single choice separates them. When the coat is one bin too thick, station 1 has to pick a dose. With exact frequencies the low dose is worth 19.154 to it and the high dose 19.153. It picks the low one, station 2 is running at low speed, the pair is mismatched, and the score is 0.59. The high dose in that one state would have given 0.93. In a log of 10,000 steps noise often tips the choice the right way. With 100,000 steps it still does so in 44% of the logs, and with a million in 18%. The good runs were luck, and enough data takes the luck away.</p>
+<p>This is also why we needed 1,000 logs. The median sits between two groups of similar size, and a set of 50 logs can put it in either one.</p>
+<p>The trap is set where two good habits are about equally common. Such a log looks balanced, and we would normally be glad to have it.</p>
 <hr />
 <h2>When the Other Side Is Not on Your Team</h2>
 <p>So far the agents shared a reward. Sometimes they do not: two bidders in an electricity market, an attacker and a defender, or a controller designed against the worst disturbance that can occur. In the simplest case the game is zero-sum: what one side gains, the other loses. The usual goal is a <em>Nash equilibrium</em>, a pair of strategies in which neither side can gain by changing alone.</p>
@@ -362,7 +396,7 @@
 <h2>Evaluating a Team Offline</h2>
 <p>Everything in Chapter 3 applies, with four additions.</p>
 <p><strong>Use the joint propensity.</strong> Importance sampling divides by the probability of the logged action. For a team that is $\beta(\mathbf{a} \mid s)$. It is tempting to multiply the propensities of the agents instead, since each is easy to estimate. At $d = 0$ the pair (high dose, low speed) has a joint propensity of 0.47, and the product of the two marginals is 0.24. The weight of this pair would be almost twice too large, <em>at every step</em>. The product is correct only if the agents were independent given what we condition on, and the mutual information above measures exactly that.</p>
-<p><strong>For a trajectory, even the joint propensity is not enough.</strong> The shift is chosen once per episode. After the first step the log has almost always shown who is on duty, but $\beta(\mathbf{a} \mid d)$ is asked again at every step as if nobody knew. It treats each further action of the day shift as a coin that happened to land the right way, and the weight roughly doubles every time. Here is the day shift evaluated on logs without the shift column. The numbers are exact expectations with exact propensities, so no amount of data would improve them:</p>
+<p><strong>For a trajectory, even the joint propensity is not enough.</strong> The shift is chosen once per episode. After the first step the log has almost always shown who is on duty, but $\beta(\mathbf{a} \mid d)$ is asked again at every step as if nobody knew. It treats each further action of the day shift as a coin that happened to land the right way, and the weight roughly doubles every time. Here is the day shift evaluated on logs without the shift column, with per-decision importance sampling (Chapter 3). The numbers are exact expectations with exact propensities, so no amount of data would improve them:</p>
 <table>
 <thead>
 <tr>
@@ -423,7 +457,7 @@
 <li><strong>Count support for combinations,</strong> not for each agent. List the pairs the new policy will use and how often each was logged.</li>
 <li><strong>If you learn values, check whose actions they assume.</strong> Prefer methods that update one agent at a time against the current partners.</li>
 <li><strong>Evaluate the team together,</strong> with joint propensities given the history or the shared label, and compare each method's own forecast with an independent estimate.</li>
-<li><strong>Deploy one station first.</strong> Keep the operator at the other. The operator can adapt to a new convention; two new policies cannot adapt to each other.</li>
+<li><strong>Deploy one station first.</strong> Keep the operator at the other. The operator can adapt to a new convention; two new policies cannot adapt to each other. Before that, test the new policy with every partner it will meet. In our example a dose controller that copies the day shift scores 0.95 next to the day operator and −0.35 next to the night one.</li>
 </ol>
 <hr />
 <h2>Summary</h2>

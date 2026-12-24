@@ -175,6 +175,21 @@ def test_seed(job):
     return n_ep, agree, out
 
 
+def independent_q(C, Nt):
+    """Independent Q-learning in the limit of its data: the other station is part of the environment.
+    Settings seen fewer than 10 times in a state are not allowed; if none reaches 10, the most frequent ones are."""
+    acts, vals = [], []
+    for ax in (2, 1):
+        n1 = C.sum(ax); T1 = norm(Nt.sum(ax)); ok = n1 >= 10
+        ok |= ~ok.any(1, keepdims=True) & (n1 == n1.max(1, keepdims=True))
+        r1 = np.where(n1 > 0, (C * R).sum(ax) / np.maximum(n1, 1), 0)
+        V = np.zeros(ND)
+        for _ in range(600):
+            Q = np.where(ok, r1 + G * T1 @ V, -np.inf); V = Q.max(1)
+        acts.append(np.eye(NU)[Q.argmax(1)]); vals.append(START @ V)
+    return joint(*acts), float(np.mean(vals))
+
+
 def one_seed(job):
     n_ep, s = job
     rng = np.random.default_rng(1000 + s)
@@ -201,18 +216,8 @@ def one_seed(job):
         clash=float(np.mean([(j[2][:, None, None] * p)[:, [0, 2], [0, 2]].sum() for j, p in zip(Js, per)])), predicted=None)
     add('joint cloning, most likely pair', greedy(np.where(C.sum((1, 2), keepdims=True) > 0, C, 1.0)))
 
-    # Independent Q-learning in the limit of its data: the other station is part of the environment.
-    # Settings seen fewer than 10 times in a state are not allowed, so each station stays within its own support.
-    acts, vals = [], []
-    for ax in (2, 1):
-        n1 = C.sum(ax); T1 = norm(Nt.sum(ax)); ok = n1 >= 10
-        ok |= ~ok.any(1, keepdims=True) & (n1 == n1.max(1, keepdims=True))
-        r1 = np.where(n1 > 0, (C * R).sum(ax) / np.maximum(n1, 1), 0)
-        V = np.zeros(ND)
-        for _ in range(600):
-            Q = np.where(ok, r1 + G * T1 @ V, -np.inf); V = Q.max(1)
-        acts.append(np.eye(NU)[Q.argmax(1)]); vals.append(START @ V)
-    add('independent Q, own support', joint(*acts), predicted=float(np.mean(vals)))
+    pi, value = independent_q(C, Nt)
+    add('independent Q, own support', pi, predicted=value)
 
     # Value decomposition: Q(d, a, b) = f(d, a) + g(d, b), fitted to the logged pairs in proportion to their counts.
     X = np.array([np.r_[np.eye(NU)[a], np.eye(NU)[b]] for a in range(NU) for b in range(NU)])
@@ -272,13 +277,37 @@ def coverage_seed(job):
 
 
 def share_seed(job):
-    """The same methods when the day shift works more often than the night shift."""
-    share, s = job
+    """Four of the methods when the day shift works more often than the night shift, on logs of their own."""
+    share, n_ep, s = job
     global SHARE
     old, SHARE = SHARE, share
-    _, s, out, _ = one_seed((200, s))
+    N = sample(n_ep, np.random.default_rng([14, n_ep, s]))
     SHARE = old
-    return share, {k: v['score'] for k, v in out.items()}
+    C, Nt = N.sum((0, 4)), N.sum(0)
+    out = {'independent Q, own support': score(evaluate(independent_q(C, Nt)[0])[0])}
+    if n_ep == 200:
+        m1, m2 = norm(C.sum(2)), norm(C.sum(1))
+        ok = C >= 10; ok |= ~ok.any((1, 2), keepdims=True) & (C == C.max((1, 2), keepdims=True))
+        for k, pi in (('independent cloning', joint(m1, m2)),
+                      ('independent cloning, most likely setting', joint(np.eye(NU)[m1.argmax(1)], np.eye(NU)[m2.argmax(1)])),
+                      ('joint Q, support of pairs', greedy(plan(R, norm(Nt, eps=1e-2), ok)[0]))):
+            out[k] = score(evaluate(pi)[0])
+    return share, n_ep, out
+
+
+def exact_share(share):
+    """Independent Q-learning from exact frequencies: its choices, the values one bin too thick, and the score after
+    station 1 changes its dose there."""
+    M = [joint(*p) for p in (DAY, NIGHT)]
+    B = sum(w * occupancy(p)[:, None, None] * p for w, p in zip((share, 1 - share), M))
+    acts, vals = [], []
+    for ax in (2, 1):
+        w = B.sum(ax); r1 = (B * R).sum(ax) / w; T1 = (B[..., None] * P).sum(ax) / w[..., None]; V = np.zeros(ND)
+        for _ in range(600): Q = r1 + G * T1 @ V; V = Q.max(1)
+        acts.append(Q.argmax(1)); vals.append(Q[MID + 1].tolist())
+    a = acts[0].copy(); a[MID + 1] = 2
+    J = [score(evaluate(joint(np.eye(NU)[x], np.eye(NU)[acts[1]]))[0]) for x in (acts[0], a)]
+    return dict(dose=acts[0].tolist(), speed=acts[1].tolist(), Q_dose_at_1=vals[0], score=J[0], score_high_dose_at_1=J[1])
 
 
 def importance_sampling(pi, den, steps):
@@ -340,7 +369,8 @@ if __name__ == '__main__':
     with ProcessPoolExecutor(max_workers=max(1, min(6, (os.cpu_count() or 2) - 2))) as ex:
         A = list(ex.map(one_seed, [(n, s) for n in (20, 200, 2000) for s in range(N_SEEDS)]))
         B = list(ex.map(coverage_seed, [(e, s) for e in (0.0, 0.01, 0.05, 0.2, 0.5) for s in range(N_SEEDS)]))
-        S = list(ex.map(share_seed, [(p, s) for p in (0.5, 0.55, 0.6, 0.75, 0.9) for s in range(N_SEEDS)]))
+        S = list(ex.map(share_seed, [(p, 200, s) for p in (0.5, 0.55, 0.6, 0.75, 0.9) for s in range(1000)]
+                        + [(0.75, 2000, s) for s in range(1000)] + [(0.75, 20000, s) for s in range(200)], chunksize=10))
         Z = list(ex.map(test_seed, [(n, g, s) for n in (200, 20) for g in (True, False) for s in range(400)], chunksize=5))
     res['logs'], res['diagnostics'] = {}, {}
     for n in sorted({a[0] for a in A}):
@@ -349,7 +379,14 @@ if __name__ == '__main__':
                               for k in rows[0][2]}
         res['diagnostics'][n * T] = {k: summary([a[3] for a in rows], k) for k in rows[0][3]}
     res['coverage'] = {e: {k: summary([b[1] for b in B if b[0] == e], k) for k in B[0][1]} for e in sorted({b[0] for b in B})}
-    res['share_of_day'] = {p: {k: summary([b[1] for b in S if b[0] == p], k) for k in S[0][1]} for p in sorted({b[0] for b in S})}
+    good = lambda rows, k: dict(summary(rows, k), logs=len(rows), above_09=float(np.mean([x[k] > 0.9 for x in rows])))
+    res['share_of_day'] = {p: {k: good([b[2] for b in S if b[:2] == (p, 200)], k) for k in S[0][2]} for p in sorted({b[0] for b in S})}
+    q = 'independent Q, own support'
+    res['share_75_by_log_size'] = {n * T: good([b[2] for b in S if b[:2] == (0.75, n)], q) for n in (200, 2000, 20000)}
+    res['share_75_exact'] = exact_share(0.75)
+    # A dose controller that copies the day shift without its random settings, next to either operator.
+    clean = np.eye(NU)[DAY[0].argmax(1)]
+    res['day_dose_with'] = {k: dict(zip(('score', 'out_of_spec'), (score((e := evaluate(joint(clean, p[1])))[0]), e[1]))) for k, p in (('day', DAY), ('night', NIGHT))}
     res['tests'] = {n * T: {('same shift' if g else 'independent habits'): {
         k: dict(information=float(np.median([z[2][k]['information'] for z in Z if z[:2] == (n, g)])),
                 threshold=float(np.median([z[2][k]['threshold'] for z in Z if z[:2] == (n, g)])),
@@ -370,7 +407,9 @@ if __name__ == '__main__':
         print('exploration', e, {k: (round(d['median'], 2), round(d['p10'], 2)) for k, d in v.items()})
     print('OPE of the day shift', json.dumps(res['ope_day_shift']))
     for p, v in res['share_of_day'].items():
-        print('share of day shifts', p, {k: (round(d['median'], 2), round(d['p10'], 2)) for k, d in v.items()})
+        print('share of day shifts', p, {k: (round(d['median'], 2), round(d['above_09'], 3)) for k, d in v.items()})
+    print('75% by log size', {n: (round(d['median'], 3), round(d['above_09'], 3)) for n, d in res['share_75_by_log_size'].items()})
+    print('75% exact', res['share_75_exact'], res['day_dose_with'], sep='\n')
     print('additive forecasts above 100, of', N_SEEDS, res['additive_diverged'])
     for n, v in res['tests'].items():
         for g, w in v.items():
