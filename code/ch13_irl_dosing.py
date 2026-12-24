@@ -242,6 +242,13 @@ def forgotten_seed(s):
                 **{f'theta, dynamics estimated from the logs, pseudo-count {e:g}': fit(C, est_P(N, e))[0].tolist() for e in EPS[:4]})
 
 
+def memoryless_seed(s):
+    """Plant A without the interlock and without memory of the deviation: actions ignore it, the penalty is still identified."""
+    P = dynamics(0.6, 1.0, 1.0, 0.0)
+    C, _ = sample(soft_opt(R, P)[0], P, 200, 50, np.random.default_rng(500 + s), starts=np.array([sid(MID, 1)]))
+    return fit(C, P)[0].tolist()
+
+
 if __name__ == '__main__':
     res = dict(targets=PAR, exact={}, logs={}, theta={}, limit={})
     lpA, lpB, lpC = [soft_opt(R, P)[0] for P in (PA, PB, PC)]
@@ -272,6 +279,12 @@ if __name__ == '__main__':
     lp_plc = soft_opt(R, dynamics(**kw, plc=True))[0].reshape(ND, NU, NA)
     res['interlock_max_effect_of_deviation_on_actions'] = float(np.ptp(np.exp(lp_plc), axis=0).max())
     res['no_interlock_max_effect_of_deviation_on_actions'] = float(np.ptp(np.exp(lpA).reshape(ND, NU, NA), axis=0).max())
+    # What the ten logs of plant A without the interlock show at dose 2 (the same logs as in the limit table).
+    logs = [sample(lpA, PA, 200, 50, np.random.default_rng(500 + s), starts=np.array([sid(MID, 1)]))[0] for s in range(N_SEEDS)]
+    res['actions_at_dose_2_without_interlock'] = {
+        int(DEV[d]): dict(p_lower=float(np.exp(lpA[sid(d, 2), 0])), p_lower_with_interlock=float(np.exp(lp_plc[d, 2, 0])) if IN_SPEC[sid(d, 2)] else None,
+                          lowered=int(sum(C[sid(d, 2), 0] for C in logs)), visits=int(sum(C[sid(d, 2)].sum() for C in logs)))
+        for d in range(ND)}
     # Plants A and B leave any potential of the dose level free: 20 random directions, both signs, several sizes.
     W = np.random.default_rng(1).normal(size=(20, NU)); W -= W.mean(1, keepdims=True); W /= W.std(1, keepdims=True)
     res['free_directions'] = {}
@@ -286,6 +299,11 @@ if __name__ == '__main__':
         A = list(ex.map(one_seed, [(n, s) for n in (20, 200, 2000) for s in range(N_SEEDS)]))
         B = list(ex.map(limit_seed, [(c, s) for c in cases for s in range(N_SEEDS)]))
         F = list(ex.map(forgotten_seed, range(N_SEEDS)))
+        M = np.array(list(ex.map(memoryless_seed, range(N_SEEDS))))
+    pol = {l: np.exp(soft_opt(PHI @ np.array([1.0, -l, -0.3]), dynamics(0.6, 1.0, 1.0, 0.0))[0]).reshape(ND, NU, NA) for l in (0.0, 3.0)}
+    res['memoryless_plant'] = dict(max_effect_of_deviation_on_actions=float(np.ptp(pol[3.0], axis=0).max()),
+                                   p_raise_at_dose_2={l: float(v[MID, 2, 2]) for l, v in pol.items()},
+                                   theta=dict(median=np.median(M, 0).tolist(), min=M.min(0).tolist(), max=M.max(0).tolist()))
     res['forgotten_interlock'] = {k: dict(median=np.median([f[k] for f in F], 0).round(3).tolist(), min=np.min([f[k] for f in F], 0).round(3).tolist(),
                                           max=np.max([f[k] for f in F], 0).round(3).tolist()) for k in F[0]}
     for n in sorted({a[0] for a in A}):
@@ -315,5 +333,7 @@ if __name__ == '__main__':
         print(c, 'violating steps', v['violations'])
         for i, l in enumerate(LAMS): print(f'   lambda {l:>4}  loglik drop {v["loglik_drop"][i]:>9}  theta {v["theta"][i]}  {show(v["score"][l])}')
     for n, v in res['ridge_weaker_than_grid'].items(): print(n, 'transitions, ridge 1e-7 -> 1e-9:', v)
+    print('plant A without the interlock, dose 2:', res['actions_at_dose_2_without_interlock'])
+    print('plant without memory of the deviation', res['memoryless_plant'])
     print('interlock missing from the model')
     for k, v in res['forgotten_interlock'].items(): print(f'  {k}: median {v["median"]} min {v["min"]} max {v["max"]}')

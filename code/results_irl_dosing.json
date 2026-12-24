@@ -1339,6 +1339,74 @@
  "interlock_identity_max_policy_diff": 4.207745263329343e-14,
  "interlock_max_effect_of_deviation_on_actions": 3.1530333899354446e-14,
  "no_interlock_max_effect_of_deviation_on_actions": 0.8561248711861643,
+ "actions_at_dose_2_without_interlock": {
+  "-5": {
+   "p_lower": 0.04576869847417666,
+   "p_lower_with_interlock": null,
+   "lowered": 1,
+   "visits": 11
+  },
+  "-4": {
+   "p_lower": 0.09120340860403649,
+   "p_lower_with_interlock": null,
+   "lowered": 16,
+   "visits": 116
+  },
+  "-3": {
+   "p_lower": 0.16450622153252734,
+   "p_lower_with_interlock": null,
+   "lowered": 146,
+   "visits": 717
+  },
+  "-2": {
+   "p_lower": 0.26260933238145556,
+   "p_lower_with_interlock": 0.014932259195725545,
+   "lowered": 663,
+   "visits": 2641
+  },
+  "-1": {
+   "p_lower": 0.381011751672116,
+   "p_lower_with_interlock": 0.014932259195724908,
+   "lowered": 2278,
+   "visits": 5971
+  },
+  "0": {
+   "p_lower": 0.5174458074314942,
+   "p_lower_with_interlock": 0.014932259195724272,
+   "lowered": 3923,
+   "visits": 7730
+  },
+  "1": {
+   "p_lower": 0.6592826112853305,
+   "p_lower_with_interlock": 0.014932259195723954,
+   "lowered": 3994,
+   "visits": 6023
+  },
+  "2": {
+   "p_lower": 0.7777562052552738,
+   "p_lower_with_interlock": 0.01493225919572374,
+   "lowered": 2138,
+   "visits": 2717
+  },
+  "3": {
+   "p_lower": 0.852996013909687,
+   "p_lower_with_interlock": null,
+   "lowered": 623,
+   "visits": 718
+  },
+  "4": {
+   "p_lower": 0.8895794419932868,
+   "p_lower_with_interlock": null,
+   "lowered": 116,
+   "visits": 126
+  },
+  "5": {
+   "p_lower": 0.901893569660341,
+   "p_lower_with_interlock": null,
+   "lowered": 15,
+   "visits": 18
+  }
+ },
  "free_directions": {
   "0.5": {
    "fit_error_both_plants": 1.9317880628477724e-14,
@@ -1374,6 +1442,30 @@
    "p10": 0.8565321981566968,
    "min": 0.32025167088072237,
    "above_09": 0.85125
+  }
+ },
+ "memoryless_plant": {
+  "max_effect_of_deviation_on_actions": 7.771561172376096e-16,
+  "p_raise_at_dose_2": {
+   "0.0": 0.7398487653243668,
+   "3.0": 0.4036413819827949
+  },
+  "theta": {
+   "median": [
+    1.0061329513385073,
+    -3.032454027665085,
+    -0.29698078006211925
+   ],
+   "min": [
+    0.9462213367979788,
+    -3.211177320092664,
+    -0.3161604657135054
+   ],
+   "max": [
+    1.0599957580466841,
+    -2.850154813445424,
+    -0.2820679914591737
+   ]
   }
  },
  "forgotten_interlock": {
